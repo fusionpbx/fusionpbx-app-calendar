@@ -185,7 +185,7 @@
 	require_once "resources/header.php";
 
 //include the calendar styles
-	echo "<link rel='stylesheet' type='text/css' href='resources/css/calendar.css?updated=".time()."'>\n";
+	echo "<link rel='stylesheet' type='text/css' href='resources/css/calendar.php?updated=".time()."'>\n";
 
 //show the content
 	// echo "<div class='action_bar' id='action_bar'>\n";
