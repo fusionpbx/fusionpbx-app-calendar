@@ -60,10 +60,77 @@
 //get the search string
 	$search = trim($_GET['search'] ?? '');
 
+//create token
+	$object = new token;
+	$token = $object->create($_SERVER['PHP_SELF']);
+
 //create the calendar object
 	$calendar = new calendar;
 	$calendar->domain_uuid = $_SESSION['domain_uuid'];
 	$calendar->timezone = $settings->get('domain', 'time_zone', date_default_timezone_get());
+
+//process the http post (ics import)
+	if (!empty($_POST) && !empty($_FILES['ulfile'])) {
+		//validate the token
+			$token_obj = new token;
+			if (!$token_obj->validate($_SERVER['PHP_SELF'])) {
+				message::add($text['message-invalid_token'], 'negative');
+				header('Location: calendar.php');
+				exit;
+			}
+
+		//check permissions
+			if (!permission_exists('calendar_event_add')) {
+				echo "access denied";
+				exit;
+			}
+
+		//validate the uploaded file
+			$upload_error = '';
+			if (empty($_FILES['ulfile']['tmp_name']) || !is_uploaded_file($_FILES['ulfile']['tmp_name'])) {
+				$upload_error = $text['message-no_file_selected'] ?? 'No file selected.';
+			}
+			elseif ($_FILES['ulfile']['error'] != UPLOAD_ERR_OK) {
+				$upload_error = $text['message-upload_failed'] ?? 'The file upload failed.';
+			}
+			elseif (filesize($_FILES['ulfile']['tmp_name']) > 5242880) {
+				$upload_error = $text['message-file_too_large'] ?? 'The file is too large (max 5 MB).';
+			}
+			elseif (strtolower(pathinfo(basename($_FILES['ulfile']['name'] ?? ''), PATHINFO_EXTENSION)) !== 'ics') {
+				$upload_error = $text['message-invalid_file_type'] ?? 'Invalid file type. Please select an iCal (ICS) file.';
+			}
+
+		//import the events
+			if (!empty($upload_error)) {
+				message::add($upload_error, 'negative');
+			}
+			else {
+				$ics_content = (string) file_get_contents($_FILES['ulfile']['tmp_name']);
+				if (stripos($ics_content, 'BEGIN:VEVENT') === false) {
+					message::add($text['message-invalid_ics_file'] ?? 'The uploaded file is not a valid iCal (ICS) file.', 'negative');
+				}
+				else {
+					$results = $calendar->import_ics($ics_content);
+					if ($results['imported'] > 0) {
+						$message = ($text['message-ics_imported'] ?? 'Events imported').': '.$results['imported'];
+						if ($results['skipped'] > 0) {
+							$message .= ', '.($text['message-ics_skipped'] ?? 'Events skipped').': '.$results['skipped'];
+						}
+						message::add($message);
+					}
+					elseif ($results['invalid'] > 0) {
+						message::add($text['message-ics_invalid'] ?? 'No valid events found in the ICS file.', 'negative');
+					}
+					else {
+						message::add($text['message-ics_no_events'] ?? 'No new events to import.');
+					}
+				}
+			}
+
+		//redirect the browser
+			header('Location: calendar.php?view='.urlencode($view).'&date='.urlencode($date));
+			exit;
+	}
 
 //determine the date range for the current view
 //note: end_datetime is exclusive (midnight of the day AFTER the last day in the range)
@@ -185,6 +252,13 @@
 	echo button::create(['label'=>$text['button-search'],'icon'=>$settings->get('theme', 'button_icon_search'),'type'=>'submit']);
 	echo "			</noscript>\n";
 	echo "		</form>\n";
+	if (permission_exists('calendar_event_add')) {
+		echo "		<form id='form_ics_import' class='inline' method='post' enctype='multipart/form-data'>\n";
+		echo "			<input type='hidden' name='".$token['name']."' value='".$token['hash']."'>\n";
+		echo "			<input name='ulfile' type='file' class='formfld fileinput' id='ulfile' accept='.ics,text/calendar'>\n";
+		echo button::create(['type'=>'submit','label'=>$text['label-ics_import'] ?? $text['button-import'],'icon'=>$settings->get('theme', 'button_icon_import'),'id'=>'btn_ics_import','name'=>'btn_ics_import','style'=>'margin-left: 10px;']);
+		echo "		</form>\n";
+	}
 	echo "	</div>\n";
 	echo "</div>\n";
 	echo "<br />\n";

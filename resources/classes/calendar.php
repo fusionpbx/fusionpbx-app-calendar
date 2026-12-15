@@ -749,8 +749,293 @@ class calendar {
 		return $ics;
 	}
 
+	/**
+	 * import events from an iCal (ICS) file
+	 *
+	 * Parses the ICS content (RFC 5545), converts the VEVENT entries and saves
+	 * them for the current tenant. Datetimes are converted to the domain
+	 * timezone. Events without a start date, cancelled events and duplicates
+	 * (same title and start time) are skipped.
+	 *
+	 * @param string $ics_content the raw ICS content
+	 * @return array ['imported' => int, 'skipped' => int, 'invalid' => int]
+	 */
+	public function import_ics($ics_content) {
+		//initialize the results
+			$results = ['imported' => 0, 'skipped' => 0, 'invalid' => 0];
+
+		//validate the content
+			if (empty($ics_content) || !is_string($ics_content)) {
+				$results['invalid']++;
+				return $results;
+			}
+
+		//normalize the line endings and unfold the wrapped lines (RFC 5545 section 3.1)
+			$lines = explode("\n", str_replace(["\r\n", "\r"], "\n", $ics_content));
+			$unfolded_lines = [];
+			foreach ($lines as $line) {
+				if ($line !== '' && ($line[0] === ' ' || $line[0] === "\t") && !empty($unfolded_lines)) {
+					$unfolded_lines[count($unfolded_lines) - 1] .= substr($line, 1);
+				}
+				else {
+					$unfolded_lines[] = $line;
+				}
+			}
+
+		//parse the vevent blocks
+			$events = [];
+			$in_event = false;
+			$event = [];
+			foreach ($unfolded_lines as $line) {
+				$line = trim($line);
+				if (empty($line)) {
+					continue;
+				}
+				$colon_position = strpos($line, ':');
+				if ($colon_position === false) {
+					continue;
+				}
+				$name_part = substr($line, 0, $colon_position);
+				$value = substr($line, $colon_position + 1);
+				$semicolon_position = strpos($name_part, ';');
+				if ($semicolon_position !== false) {
+					$name = strtoupper(substr($name_part, 0, $semicolon_position));
+					$params = substr($name_part, $semicolon_position + 1);
+				}
+				else {
+					$name = strtoupper($name_part);
+					$params = '';
+				}
+				if ($name === 'BEGIN' && strtoupper(trim($value)) === 'VEVENT') {
+					$in_event = true;
+					$event = [];
+					continue;
+				}
+				if ($name === 'END' && strtoupper(trim($value)) === 'VEVENT') {
+					$in_event = false;
+					if (!empty($event)) {
+						$events[] = $event;
+					}
+					continue;
+				}
+				if (!$in_event) {
+					continue;
+				}
+				switch ($name) {
+					case 'SUMMARY': $event['title'] = unescape_ics($value); break;
+					case 'DESCRIPTION': $event['description'] = unescape_ics($value); break;
+					case 'LOCATION': $event['location'] = unescape_ics($value); break;
+					case 'URL': $event['url'] = trim($value); break;
+					case 'RRULE': $event['recurrence_rule'] = trim($value); break;
+					case 'STATUS': $event['status'] = strtolower(trim($value)); break;
+					case 'TRANSP': $event['transparency'] = (strtoupper(trim($value)) === 'TRANSPARENT') ? 'transparent' : 'opaque'; break;
+					case 'DTSTART': $event['dtstart'] = trim($value); $event['dtstart_params'] = $params; break;
+					case 'DTEND': $event['dtend'] = trim($value); $event['dtend_params'] = $params; break;
+				}
+			}
+
+		//skip when the file doesn't contain any events
+			if (empty($events)) {
+				$results['invalid']++;
+				return $results;
+			}
+
+		//determine the timezone to use for the conversion
+			$timezone = $this->timezone;
+			if (empty($timezone) || !in_array($timezone, timezone_identifiers_list(), true)) {
+				$timezone = date_default_timezone_get();
+			}
+
+		//get the existing events to skip the duplicates (same title and start)
+			$existing = [];
+			$sql = "select calendar_event_title, calendar_event_start from v_calendar_events ";
+			$sql .= "where domain_uuid = :domain_uuid ";
+			$parameters['domain_uuid'] = $this->domain_uuid;
+			$rows = $this->database->select($sql, $parameters, 'all');
+			unset($sql, $parameters);
+			if (!empty($rows) && is_array($rows)) {
+				foreach ($rows as $row) {
+					$existing[mb_strtolower(trim((string) $row['calendar_event_title'])).'|'.date('Y-m-d H:i:s', strtotime($row['calendar_event_start']))] = true;
+				}
+			}
+
+		//prepare the array of events to import
+			$array = [];
+			$x = 0;
+			foreach ($events as $event) {
+				//skip the cancelled events
+					if (($event['status'] ?? '') === 'cancelled') {
+						$results['skipped']++;
+						continue;
+					}
+
+				//parse the start (required)
+				if (empty($event['dtstart'])) {
+					$results['invalid']++;
+					continue;
+				}
+				$start = $this->ics_parse_datetime($event['dtstart'], $event['dtstart_params'] ?? '', $timezone);
+				if (empty($start)) {
+					$results['invalid']++;
+					continue;
+				}
+
+				//parse the end (optional)
+				$end = null;
+				if (!empty($event['dtend'])) {
+					$end = $this->ics_parse_datetime($event['dtend'], $event['dtend_params'] ?? '', $timezone);
+				}
+
+				//determine the end datetime
+					$start_timestamp = strtotime($start['datetime']);
+					$all_day = $start['all_day'];
+					if ($all_day) {
+						if (!empty($end) && $end['all_day'] && strtotime($end['datetime']) > $start_timestamp) {
+							//the ICS all day DTEND is exclusive, convert it to an inclusive end of day
+							$end_datetime = date('Y-m-d 23:59:59', strtotime($end['datetime'].' -1 day'));
+						}
+						else {
+							$end_datetime = date('Y-m-d 23:59:59', $start_timestamp);
+						}
+					}
+					else {
+						$end_datetime = !empty($end) ? $end['datetime'] : date('Y-m-d H:i:s', $start_timestamp + 3600);
+						if (strtotime($end_datetime) <= $start_timestamp) {
+							$end_datetime = date('Y-m-d H:i:s', $start_timestamp + 3600);
+						}
+					}
+
+				//determine the title (use a placeholder when empty)
+					$title = !empty($event['title']) ? $event['title'] : '(no title)';
+
+				//skip the duplicates (also prevents duplicates within the same file)
+					$lookup = mb_strtolower(trim($title)).'|'.$start['datetime'];
+					if (isset($existing[$lookup])) {
+						$results['skipped']++;
+						continue;
+					}
+					$existing[$lookup] = true;
+
+				//build the row
+					$array['calendar_events'][$x]['calendar_event_uuid'] = uuid();
+					$array['calendar_events'][$x]['domain_uuid'] = $this->domain_uuid;
+					$array['calendar_events'][$x]['calendar_event_title'] = $title;
+					$array['calendar_events'][$x]['calendar_event_description'] = $event['description'] ?? '';
+					$array['calendar_events'][$x]['calendar_event_location'] = $event['location'] ?? '';
+					$array['calendar_events'][$x]['calendar_event_timezone'] = $timezone;
+					$array['calendar_events'][$x]['calendar_event_start'] = $start['datetime'];
+					$array['calendar_events'][$x]['calendar_event_end'] = $end_datetime;
+					$array['calendar_events'][$x]['calendar_event_all_day'] = $all_day ? 'true' : 'false';
+					$array['calendar_events'][$x]['calendar_event_recurrence_rule'] = $event['recurrence_rule'] ?? '';
+					$array['calendar_events'][$x]['calendar_event_type'] = 'event';
+					$array['calendar_events'][$x]['calendar_event_status'] = in_array($event['status'] ?? '', ['confirmed', 'tentative']) ? $event['status'] : 'confirmed';
+					$array['calendar_events'][$x]['calendar_event_transparency'] = (($event['transparency'] ?? 'opaque') === 'transparent') ? 'transparent' : 'opaque';
+					$array['calendar_events'][$x]['calendar_event_color'] = '';
+					$array['calendar_events'][$x]['calendar_event_url'] = $event['url'] ?? '';
+					$array['calendar_events'][$x]['calendar_event_reminder_enabled'] = 'false';
+					$array['calendar_events'][$x]['calendar_event_reminder_sent'] = 'false';
+					$x++;
+			}
+
+		//save the events
+			if ($x > 0) {
+				//save with a temporary permission so this also works from the cli (no session)
+					$p = permissions::new();
+					$p->add('calendar_event_add', 'temp');
+					$this->database->app_name = self::app_name;
+					$this->database->app_uuid = self::app_uuid;
+					$result = $this->database->save($array);
+					$p->delete('calendar_event_add', 'temp');
+					if ($result === false) {
+						$results['invalid'] += $x;
+					}
+					else {
+						$results['imported'] = $x;
+					}
+				unset($array);
+			}
+
+		return $results;
+	}
+
+	/**
+	 * convert an ICS date or datetime value into a database datetime
+	 *
+	 * Supports the ICS formats: YYYYMMDD (date), YYYYMMDDTHHMMSS (floating
+	 * local time), YYYYMMDDTHHMMSSZ (UTC) and with an optional TZID parameter.
+	 *
+	 * @param string $value the raw ICS value
+	 * @param string $params the raw ICS parameters (e.g. "VALUE=DATE;TZID=America/New_York")
+	 * @param string $timezone the domain timezone used as the fallback
+	 * @return array|null ['datetime' => string, 'all_day' => bool] or null when invalid
+	 */
+	public function ics_parse_datetime($value, $params, $timezone) {
+		$value = trim($value);
+		if (empty($value)) {
+			return null;
+		}
+
+		//determine the TZID parameter
+			$tzid = '';
+			foreach (explode(';', $params) as $param) {
+				$param = trim($param);
+				if (stripos($param, 'TZID=') === 0) {
+					$tzid = trim(substr($param, 5), '"');
+				}
+			}
+
+		//a date value (all day event)
+			if (preg_match('/^\d{8}$/', $value)) {
+				$date = DateTime::createFromFormat('!Ymd', $value, new DateTimeZone($timezone));
+				if ($date === false) {
+					return null;
+				}
+				return ['datetime' => $date->format('Y-m-d').' 00:00:00', 'all_day' => true];
+			}
+
+		//a UTC datetime
+			if (preg_match('/^\d{8}T\d{6}Z$/', $value)) {
+				$date = DateTime::createFromFormat('!Ymd\THis\Z', $value, new DateTimeZone('UTC'));
+				if ($date === false) {
+					return null;
+				}
+				$date->setTimezone(new DateTimeZone($timezone));
+				return ['datetime' => $date->format('Y-m-d H:i:s'), 'all_day' => false];
+			}
+
+		//a datetime with an optional timezone (floating times use the domain timezone)
+			if (preg_match('/^\d{8}T\d{6}$/', $value)) {
+				$source_timezone = (!empty($tzid) && in_array($tzid, timezone_identifiers_list(), true)) ? $tzid : $timezone;
+				$date = DateTime::createFromFormat('!Ymd\THis', $value, new DateTimeZone($source_timezone));
+				if ($date === false) {
+					return null;
+				}
+				$date->setTimezone(new DateTimeZone($timezone));
+				return ['datetime' => $date->format('Y-m-d H:i:s'), 'all_day' => false];
+			}
+
+		return null;
+	}
+
 }
 
+
+if (!function_exists('unescape_ics')) {
+	/**
+	 * unescape a value from an ICS file (RFC 5545 section 3.3.11)
+	 *
+	 * @param string $value
+	 * @return string
+	 */
+	function unescape_ics($value) {
+		//replace the escaped sequences in a single pass
+			$map = ['\\\\' => '\\', '\\;' => ';', '\\,' => ',', '\\n' => "\n", '\\N' => "\n"];
+			$value = preg_replace_callback('/\\\\[\\\\;,nN]/', function ($matches) use ($map) {
+				return isset($map[$matches[0]]) ? $map[$matches[0]] : $matches[0];
+			}, $value);
+		return trim($value);
+	}
+}
 
 if (!function_exists('escape_ics')) {
 	/**
