@@ -35,9 +35,9 @@
 	$calendar = new calendar;
 
 //get the date and view from the request (defaults to the next 90 days and the past 30 days)
-	$view = check_str($_GET["view"] ?? '');
-	$date = check_str($_GET["date"] ?? '');
-	$search = check_str($_GET["search"] ?? '');
+	$view = $_GET["view"] ?? '';
+	$date = $_GET["date"] ?? '';
+	$search = $_GET["search"] ?? '';
 
 	if (!empty($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
 		switch ($view) {

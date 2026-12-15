@@ -36,6 +36,8 @@
 	$text_link_color = $settings->get('theme', 'text_link_color', '#004083');
 	$table_row_background_color_light = $settings->get('theme', 'table_row_background_color_light', '#ffffff');
 	$table_row_background_color_medium = $settings->get('theme', 'table_row_background_color_medium', '#f0f2f6');
+	$body_text_font = $settings->get('theme', 'body_text_font', 'arial');
+	$body_text_size = $settings->get('theme', 'body_text_size', '12px');
 
 /*
 	Calendar app color helpers
@@ -615,6 +617,177 @@
 .calendar_year_day.calendar_year_day_event:hover {
 	background: <?=calendar_css_darken($text_link_color, 20)?>;
 	color: <?=$calendar_event_text_color_hover?>;
+}
+
+/* event import popup ------------------------------------------------- */
+
+.calendar_import_description {
+	color: <?=$calendar_text_color?>;
+	opacity: 0.8;
+	font-size: 13px;
+	margin-bottom: 12px;
+}
+
+/* the file input is hidden; the drop zone and the browse button open it instead */
+.calendar_import_input {
+	display: none;
+}
+
+.calendar_import_zone {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 32px 16px;
+	margin-bottom: 12px;
+	border: 2px dashed <?=$calendar_border_color?>;
+	border-radius: 8px;
+	background: <?=$calendar_overlay?>;
+	color: <?=$calendar_text_color?>;
+	text-align: center;
+	cursor: pointer;
+}
+
+.calendar_import_zone:hover,
+.calendar_import_zone_dragover {
+	border-color: <?=$calendar_accent_color?>;
+	background: <?=$calendar_accent_soft?>;
+}
+
+.calendar_import_zone_icon {
+	font-size: 32px;
+	color: <?=$calendar_accent_color?>;
+	opacity: 0.8;
+}
+
+.calendar_import_zone_dragover .calendar_import_zone_icon {
+	opacity: 1;
+}
+
+.calendar_import_zone_text {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.calendar_import_zone_or {
+	font-size: 11px;
+	text-transform: uppercase;
+	opacity: 0.6;
+}
+
+.calendar_import_file {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 16px;
+}
+
+.calendar_import_file_name {
+	font-size: 12px;
+	color: <?=$calendar_text_color?>;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 360px;
+}
+
+.calendar_import_file_name_selected {
+	font-weight: 600;
+}
+
+.calendar_import_actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+/* event import pop over (shown on top of the calendar) ---------------- */
+
+#calendar_import_container {
+	z-index: 999999;
+	position: fixed;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	background: rgba(0, 0, 0, 0.45);
+}
+
+#calendar_import_card {
+	position: relative;
+	width: 92%;
+	max-width: 560px;
+	background: <?=$calendar_cell_color?>;
+	border: 1px solid <?=$calendar_border_color?>;
+	border-radius: 8px;
+	box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+	overflow: hidden;
+}
+
+#calendar_import_frame {
+	display: block;
+	width: 100%;
+	height: 480px;
+	border: 0;
+}
+
+#calendar_import_close_button {
+	position: absolute;
+	top: 4px;
+	right: 8px;
+	z-index: 2;
+	font-size: 24px;
+	line-height: 1;
+	color: <?=$calendar_text_color?>;
+	opacity: 0.6;
+	cursor: pointer;
+}
+
+#calendar_import_close_button:hover {
+	opacity: 1;
+}
+
+/* the embedded import page (inside the pop over) */
+
+body.calendar_import_embed {
+	background: <?=$calendar_cell_color?>;
+	color: <?=$calendar_text_color?>;
+	font-family: <?=$body_text_font?>;
+	font-size: <?=$body_text_size?>;
+	position: static; /* override the theme's full page body layout */
+	text-align: left; /* the theme centers the body text */
+	margin: 0;
+	padding: 16px;
+}
+
+/* the title shown at the top of the embedded import page */
+
+.calendar_import_title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 16px;
+	font-weight: 600;
+	color: <?=$calendar_text_color?>;
+	padding-bottom: 10px;
+	margin-bottom: 12px;
+	border-bottom: 1px solid <?=$calendar_border_color?>;
+}
+
+.calendar_import_title_icon {
+	color: <?=$calendar_accent_color?>;
+	font-size: 18px;
+}
+
+.calendar_import_error {
+	background: rgba(217, 83, 79, 0.15);
+	border: 1px solid rgba(217, 83, 79, 0.40);
+	border-radius: 4px;
+	color: #d9534f;
+	font-size: 12px;
+	padding: 8px 10px;
+	margin-bottom: 12px;
 }
 
 /* responsive --------------------------------------------------------- */
