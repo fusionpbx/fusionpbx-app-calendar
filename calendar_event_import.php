@@ -58,7 +58,7 @@
 
 //get the event type to assign to the imported events
 	$calendar_event_type = $_POST['calendar_event_type'] ?? 'event';
-	if (!in_array($calendar_event_type, ['event', 'task', 'birthday', 'holiday', 'out_of_office', 'focus_time'])) {
+	if (!in_array($calendar_event_type, calendar::event_types)) {
 		$calendar_event_type = 'event';
 	}
 
@@ -229,6 +229,10 @@
 	echo "			<option value='holiday'".($calendar_event_type == 'holiday' ? " selected='selected'" : null).">".escape($text['option-type_holiday'] ?? 'Holiday')."</option>\n";
 	echo "			<option value='out_of_office'".($calendar_event_type == 'out_of_office' ? " selected='selected'" : null).">".escape($text['option-type_out_of_office'] ?? 'Out of Office')."</option>\n";
 	echo "			<option value='focus_time'".($calendar_event_type == 'focus_time' ? " selected='selected'" : null).">".escape($text['option-type_focus_time'] ?? 'Focus Time')."</option>\n";
+			echo "\t\t\t<option value='anniversary'".($calendar_event_type == 'anniversary' ? " selected='selected'" : null).">".escape($text['option-type_anniversary'] ?? 'Anniversary')."</option>\n";
+			echo "\t\t\t<option value='vacation'".($calendar_event_type == 'vacation' ? " selected='selected'" : null).">".escape($text['option-type_vacation'] ?? 'Vacation')."</option>\n";
+			echo "\t\t\t<option value='appointment'".($calendar_event_type == 'appointment' ? " selected='selected'" : null).">".escape($text['option-type_appointment'] ?? 'Appointment')."</option>\n";
+			echo "\t\t\t<option value='maintenance'".($calendar_event_type == 'maintenance' ? " selected='selected'" : null).">".escape($text['option-type_maintenance'] ?? 'Maintenance')."</option>\n";
 	echo "		</select>\n";
 	echo "	</div>\n";
 	if (permission_exists('calendar_event_domain')) {

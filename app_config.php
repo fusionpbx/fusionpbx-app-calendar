@@ -89,7 +89,7 @@
 		$apps[$x]['db'][$y]['fields'][$z]['name'] = 'calendar_event_type';
 		$apps[$x]['db'][$y]['fields'][$z]['type']['pgsql'] = 'text';
 		$apps[$x]['db'][$y]['fields'][$z]['type']['sqlite'] = 'text';
-		$apps[$x]['db'][$y]['fields'][$z]['type']['mysql'] = "enum('event','task','birthday','holiday','out_of_office','focus_time')";
+		$apps[$x]['db'][$y]['fields'][$z]['type']['mysql'] = "enum('event','task','birthday','holiday','out_of_office','focus_time','anniversary','vacation','appointment','maintenance')";
 		$apps[$x]['db'][$y]['fields'][$z]['description']['en-us'] = 'Select the event type.';
 		$z++;
 		$apps[$x]['db'][$y]['fields'][$z]['name'] = 'calendar_event_description';

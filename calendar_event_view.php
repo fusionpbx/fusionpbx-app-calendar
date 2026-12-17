@@ -213,7 +213,9 @@
 	echo "	".$text['label-calendar_event_type']."\n";
 	echo "</td>\n";
 	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-	echo "	".escape($row['calendar_event_type'])."\n";
+	//use the translated type label when available, otherwise show the raw value
+	$type_label = !empty($text['option-type_'.$row['calendar_event_type']]) ? $text['option-type_'.$row['calendar_event_type']] : $row['calendar_event_type'];
+	echo "	".escape($type_label)."\n";
 	echo "</td>\n";
 	echo "</tr>\n";
 

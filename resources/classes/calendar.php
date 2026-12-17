@@ -31,6 +31,31 @@ class calendar {
 	const app_uuid = '7002fade-467b-a5a6-0324-08dd14d143b7';
 
 	/**
+	 * the allowed event types (single source of truth for the whitelists)
+	 *
+	 * @var array
+	 */
+	const event_types = ['event', 'task', 'birthday', 'holiday', 'out_of_office', 'focus_time', 'anniversary', 'vacation', 'appointment', 'maintenance'];
+
+	/**
+	 * the default color per event type (used when the event has no custom color)
+	 *
+	 * @var array
+	 */
+	const event_colors = [
+		'event' => '#3164ad',
+		'task' => '#795548',
+		'birthday' => '#22c55e',
+		'holiday' => '#2e7d32',
+		'out_of_office' => '#757575',
+		'focus_time' => '#3f51b5',
+		'anniversary' => '#ab47bc',
+		'vacation' => '#00acc1',
+		'appointment' => '#ff9800',
+		'maintenance' => '#607d8b',
+	];
+
+	/**
 	 * the database object
 	 *
 	 * @var object
@@ -102,6 +127,7 @@ class calendar {
 		$sql .= "calendar_event_transparency, ";
 		$sql .= "calendar_event_color, ";
 		$sql .= "calendar_event_url, ";
+		$sql .= "calendar_event_type, ";
 		$sql .= "calendar_event_recurrence_rule ";
 		$sql .= "from v_calendar_events ";
 		//include the events of the current tenant and the global events (domain_uuid is null)
@@ -189,8 +215,19 @@ class calendar {
 		$grouped = [];
 		if (!empty($events) && is_array($events)) {
 			foreach ($events as $event) {
-				$day = date('Y-m-d', strtotime($event['calendar_event_start']));
-				$grouped[$day][] = $event;
+				//determine the first and the last day the event spans
+					$start_timestamp = strtotime($event['calendar_event_start']);
+					$end_timestamp = !empty($event['calendar_event_end']) ? strtotime($event['calendar_event_end']) : $start_timestamp;
+					if ($end_timestamp < $start_timestamp) { $end_timestamp = $start_timestamp; }
+					$loop_timestamp = strtotime(date('Y-m-d', $start_timestamp));
+					$end_loop_timestamp = strtotime(date('Y-m-d', $end_timestamp));
+				//add the event to each day it spans so multi-day events show on every day (capped to avoid runaway loops on bad data)
+					$day_count = 0;
+					while ($loop_timestamp <= $end_loop_timestamp && $day_count < 366) {
+						$grouped[date('Y-m-d', $loop_timestamp)][] = $event;
+						$loop_timestamp = strtotime(date('Y-m-d', $loop_timestamp).' +1 day');
+						$day_count++;
+					}
 			}
 		}
 		return $grouped;
@@ -427,11 +464,22 @@ class calendar {
 		$timestamp = strtotime($date);
 		$year = date('Y', $timestamp);
 
-		//group events by month
+		//group events by month (multi-day events are added to every month they span)
 			$grouped = [];
 			foreach ($events as $event) {
-				$month = date('Y-m', strtotime($event['calendar_event_start']));
-				$grouped[$month][] = $event;
+				//determine the first and the last month the event spans
+					$start_timestamp = strtotime($event['calendar_event_start']);
+					$end_timestamp = !empty($event['calendar_event_end']) ? strtotime($event['calendar_event_end']) : $start_timestamp;
+					if ($end_timestamp < $start_timestamp) { $end_timestamp = $start_timestamp; }
+					$loop_timestamp = mktime(0, 0, 0, date('n', $start_timestamp), 1, date('Y', $start_timestamp));
+					$end_loop_timestamp = mktime(0, 0, 0, date('n', $end_timestamp), 1, date('Y', $end_timestamp));
+				//add the event to each month it spans (capped to avoid runaway loops on bad data)
+					$month_count = 0;
+					while ($loop_timestamp <= $end_loop_timestamp && $month_count < 24) {
+						$grouped[date('Y-m', $loop_timestamp)][] = $event;
+						$loop_timestamp = mktime(0, 0, 0, date('n', $loop_timestamp) + 1, 1, date('Y', $loop_timestamp));
+						$month_count++;
+					}
 			}
 
 		$html = "<div class='calendar_view calendar_year_view'>\n";
@@ -455,7 +503,20 @@ class calendar {
 				$first_day_offset = (int)date('w', mktime(0, 0, 0, $month, 1, $year));
 				$event_days = [];
 				foreach ($month_events as $event) {
-					$event_days[date('j', strtotime($event['calendar_event_start']))] = true;
+					//mark each day of the current month that the event spans
+						$start_timestamp = strtotime($event['calendar_event_start']);
+						$end_timestamp = !empty($event['calendar_event_end']) ? strtotime($event['calendar_event_end']) : $start_timestamp;
+						if ($end_timestamp < $start_timestamp) { $end_timestamp = $start_timestamp; }
+						$loop_timestamp = strtotime(date('Y-m-d', $start_timestamp));
+						$end_loop_timestamp = strtotime(date('Y-m-d', $end_timestamp));
+						$day_count = 0;
+						while ($loop_timestamp <= $end_loop_timestamp && $day_count < 366) {
+							if (date('Y-m', $loop_timestamp) == $month_key) {
+								$event_days[date('j', $loop_timestamp)] = true;
+							}
+							$loop_timestamp = strtotime(date('Y-m-d', $loop_timestamp).' +1 day');
+							$day_count++;
+						}
 				}
 				for ($cell = 0; $cell < $first_day_offset + $days_in_month; $cell++) {
 					$day = $cell - $first_day_offset + 1;
@@ -478,13 +539,24 @@ class calendar {
 	}
 
 	/**
+	 * get the default color for an event type
+	 *
+	 * @param string $event_type the event type
+	 * @return string the hex color
+	 */
+	public static function get_event_color($event_type) {
+		return isset(self::event_colors[$event_type]) ? self::event_colors[$event_type] : self::event_colors['event'];
+	}
+
+	/**
 	 * render a single event chip
 	 *
 	 * @param array $event
 	 * @return string
 	 */
 	public function render_event_chip($event, $options = []) {
-		$color = !empty($event['calendar_event_color']) ? escape($event['calendar_event_color']) : '#3164ad';
+		//use the event color when set, otherwise fall back to the default color of the event type
+		$color = !empty($event['calendar_event_color']) ? escape($event['calendar_event_color']) : self::get_event_color($event['calendar_event_type'] ?? '');
 		$title = !empty($event['calendar_event_title']) ? escape($event['calendar_event_title']) : '(no title)';
 		$is_all_day = (!empty($event['calendar_event_all_day']) && $event['calendar_event_all_day'] == 'true');
 		$time = $is_all_day ? escape($GLOBALS['text']['label-all_day']) : date('g:i a', strtotime($event['calendar_event_start']));
@@ -766,8 +838,7 @@ class calendar {
 	 */
 	public function import_ics($ics_content, $event_type = 'event', $domain_uuid = null) {
 		//validate the event type assigned to the imported events
-			$allowed_event_types = ['event', 'task', 'birthday', 'holiday', 'out_of_office', 'focus_time'];
-			if (!in_array($event_type, $allowed_event_types, true)) {
+			if (!in_array($event_type, self::event_types, true)) {
 				$event_type = 'event';
 			}
 

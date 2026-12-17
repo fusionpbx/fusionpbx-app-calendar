@@ -176,7 +176,7 @@
 			$array['calendar_events'][$x]['calendar_event_end'] = trim($_POST['calendar_event_end'] ?? '');
 			$array['calendar_events'][$x]['calendar_event_all_day'] = ($_POST['calendar_event_all_day'] ?? 'false') == 'true' ? 'true' : 'false';
 			$array['calendar_events'][$x]['calendar_event_recurrence_rule'] = trim($_POST['calendar_event_recurrence_rule'] ?? '');
-			$array['calendar_events'][$x]['calendar_event_type'] = in_array($_POST['calendar_event_type'] ?? '', ['event', 'task', 'birthday', 'holiday', 'out_of_office', 'focus_time']) ? $_POST['calendar_event_type'] : 'event';
+			$array['calendar_events'][$x]['calendar_event_type'] = in_array($_POST['calendar_event_type'] ?? '', calendar::event_types) ? $_POST['calendar_event_type'] : 'event';
 			$array['calendar_events'][$x]['calendar_event_status'] = in_array($_POST['calendar_event_status'] ?? '', ['confirmed', 'tentative', 'cancelled']) ? $_POST['calendar_event_status'] : 'confirmed';
 			$array['calendar_events'][$x]['calendar_event_transparency'] = in_array($_POST['calendar_event_transparency'] ?? '', ['opaque', 'transparent']) ? $_POST['calendar_event_transparency'] : 'opaque';
 			$array['calendar_events'][$x]['calendar_event_color'] = preg_match('/^#[0-9a-fA-F]{6}$/', $_POST['calendar_event_color'] ?? '') ? $_POST['calendar_event_color'] : '';
@@ -421,6 +421,10 @@
 	echo "		<option value='holiday' ".($calendar_event_type == 'holiday' ? 'selected' : null).">".$text['option-type_holiday']."</option>\n";
 	echo "		<option value='out_of_office' ".($calendar_event_type == 'out_of_office' ? 'selected' : null).">".$text['option-type_out_of_office']."</option>\n";
 	echo "		<option value='focus_time' ".($calendar_event_type == 'focus_time' ? 'selected' : null).">".$text['option-type_focus_time']."</option>\n";
+		echo "\t\t<option value='anniversary' ".($calendar_event_type == 'anniversary' ? 'selected' : null).">".$text['option-type_anniversary']."</option>\n";
+		echo "\t\t<option value='vacation' ".($calendar_event_type == 'vacation' ? 'selected' : null).">".$text['option-type_vacation']."</option>\n";
+		echo "\t\t<option value='appointment' ".($calendar_event_type == 'appointment' ? 'selected' : null).">".$text['option-type_appointment']."</option>\n";
+		echo "\t\t<option value='maintenance' ".($calendar_event_type == 'maintenance' ? 'selected' : null).">".$text['option-type_maintenance']."</option>\n";
 	echo "	</select>\n";
 	echo "	<br />\n";
 	echo "	".$text['description-calendar_event_type']."\n";
