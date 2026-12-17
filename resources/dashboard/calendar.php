@@ -73,7 +73,7 @@
 	echo "<div class='hud_box'>\n";
 
 	echo "	<div class='hud_content' ".($widget_details_state == "disabled" ? '' : "onclick=\"\$('#hud_calendar_details').slideToggle('fast');\"").">\n";
-	echo "		<span class='hud_title'>".escape($widget_label)."</span>\n";
+	echo "		<span class='hud_title'><a onclick=\"window.open('".$widget_url."', '".$widget_target."', '".$window_parameters."')\">".escape($widget_label)."</a></span>";
 
 //show the upcoming event count
 	if ($widget_chart_type == "icon") {
