@@ -164,65 +164,6 @@
 	margin-bottom: 12px;
 }
 
-.calendar_navigation,
-.calendar_views {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-}
-
-.calendar_title {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 12px;
-	font-size: 20px;
-	font-weight: 600;
-	color: <?=$calendar_text_color?>;
-	margin: 8px 0 12px 0;
-}
-
-.calendar_title_text {
-	flex: 1 1 auto;
-}
-
-/* navigation (previous / today / next) right aligned on the title line */
-.calendar_title .calendar_navigation {
-	margin-left: auto;
-}
-
-/* subtle navigation buttons next to the title */
-.calendar_title .calendar_navigation a,
-.calendar_title .calendar_navigation button.btn.btn-link {
-	color: <?=$calendar_text_color?>;
-	opacity: 0.75;
-	text-decoration: none;
-	font-size: 14px;
-	font-weight: 400;
-	line-height: 1;
-}
-
-.calendar_title .calendar_navigation a:hover,
-.calendar_title .calendar_navigation button.btn.btn-link:hover {
-	color: <?=$calendar_text_color?>;
-	opacity: 1;
-	text-decoration: none;
-}
-
-/* view controls (day / week / month / year) select list right aligned on the title line */
-.calendar_title .calendar_views {
-	flex: 0 0 auto;
-	align-items: center;
-}
-
-/* the select uses the project's standard formfld class; keep it compact on the title line */
-.calendar_title .calendar_views select.formfld {
-	font-size: 14px;
-	line-height: 1;
-	padding: 2px 6px;
-	margin: 0;
-}
-
 .calendar_view {
 	width: 100%;
 }
@@ -626,6 +567,24 @@
 	opacity: 0.8;
 	font-size: 13px;
 	margin-bottom: 12px;
+}
+
+/* the event type select shown above the drop zone */
+.calendar_import_type {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 12px;
+}
+
+.calendar_import_type label {
+	font-size: 13px;
+	color: <?=$calendar_text_color?>;
+	white-space: nowrap;
+}
+
+.calendar_import_type select {
+	max-width: 220px;
 }
 
 /* the file input is hidden; the drop zone and the browse button open it instead */

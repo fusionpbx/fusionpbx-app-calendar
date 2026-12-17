@@ -44,6 +44,10 @@
 		$database->db->exec("SET timezone = '" . $time_zone . "'");
 	}
 
+//get the time format (12h or 24h)
+	$time_format = $settings->get('domain', 'time_format', '24h');
+	$time_display_format = ($time_format == '12h') ? 'Y-m-d g:i a' : 'Y-m-d H:i';
+
 //get the id from the request
 	$id = is_string($_GET['id'] ?? null) ? $_GET['id'] : null;
 	if (empty($id) || !is_uuid($id)) {
@@ -54,7 +58,7 @@
 //get the event
 	$sql = "select * from v_calendar_events ";
 	$sql .= "where calendar_event_uuid = :calendar_event_uuid ";
-	$sql .= "and domain_uuid = :domain_uuid ";
+	$sql .= "and (domain_uuid = :domain_uuid or domain_uuid is null) ";
 	$parameters['calendar_event_uuid'] = $id;
 	$parameters['domain_uuid'] = $_SESSION['domain_uuid'];
 	$row = $database->select($sql, $parameters, 'row');
@@ -66,9 +70,18 @@
 		exit;
 	}
 
+//determine if the event is global and whether the current user is allowed to manage it
+	$event_is_global = empty($row['domain_uuid']);
+	$event_can_manage = !$event_is_global || permission_exists('calendar_event_domain');
+
 //process the delete action
 	if (!empty($_POST) && $_POST['action'] === 'delete') {
 		if (!permission_exists('calendar_event_delete')) {
+			echo "access denied";
+			exit;
+		}
+		//global events can only be deleted by users with the domain permission
+		if ($event_is_global && !permission_exists('calendar_event_domain')) {
 			echo "access denied";
 			exit;
 		}
@@ -103,17 +116,17 @@
 	echo "	<div class='heading'><b>".$text['title-calendar_event_view']."</b></div>\n";
 	echo "	<div class='actions'>\n";
 	echo button::create(['type'=>'button','label'=>$text['button-back'],'icon'=>$settings->get('theme', 'button_icon_back'),'id'=>'btn_back','style'=>'margin-right: 15px;','link'=>'calendar.php']);
-	if (permission_exists('calendar_event_edit')) {
+	if (permission_exists('calendar_event_edit') && $event_can_manage) {
 		echo button::create(['type'=>'button','label'=>$text['button-edit'],'icon'=>$settings->get('theme', 'button_icon_edit'),'id'=>'btn_edit','style'=>'margin-right: 15px;','link'=>'calendar_event_edit.php?id='.urlencode($row['calendar_event_uuid'])]);
 	}
-	if (permission_exists('calendar_event_delete')) {
+	if (permission_exists('calendar_event_delete') && $event_can_manage) {
 		echo button::create(['type'=>'button','label'=>$text['button-delete'],'icon'=>$settings->get('theme', 'button_icon_delete'),'id'=>'btn_delete','name'=>'btn_delete','style'=>'margin-right: 15px;','onclick'=>"modal_open('modal-delete','btn_delete');"]);
 	}
 	echo "	</div>\n";
 	echo "	<div style='clear: both;'></div>\n";
 	echo "</div>\n";
 
-	if (permission_exists('calendar_event_delete')) {
+	if (permission_exists('calendar_event_delete') && $event_can_manage) {
 		echo modal::create(['id'=>'modal-delete','type'=>'delete','actions'=>button::create(['type'=>'submit','label'=>$text['button-continue'],'icon'=>'check','id'=>'btn_delete_confirm','style'=>'float: right; margin-left: 15px;','collapse'=>'never','name'=>'action','value'=>'delete','onclick'=>"modal_close();"])]);
 	}
 
@@ -164,7 +177,7 @@
 	echo "	".$text['label-calendar_event_start']."\n";
 	echo "</td>\n";
 	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-	echo "	".escape(date('Y-m-d H:i', strtotime($row['calendar_event_start'])))."\n";
+	echo "	".escape(date($time_display_format, strtotime($row['calendar_event_start'])))."\n";
 	echo "</td>\n";
 	echo "</tr>\n";
 
@@ -173,7 +186,7 @@
 	echo "	".$text['label-calendar_event_end']."\n";
 	echo "</td>\n";
 	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-	echo "	".escape(date('Y-m-d H:i', strtotime($row['calendar_event_end'])))."\n";
+	echo "	".escape(date($time_display_format, strtotime($row['calendar_event_end'])))."\n";
 	echo "</td>\n";
 	echo "</tr>\n";
 
@@ -261,6 +274,28 @@
 	}
 	echo "</td>\n";
 	echo "</tr>\n";
+
+	if (permission_exists('calendar_event_domain')) {
+		echo "<tr>\n";
+		echo "<td width='30%' class='vncell' valign='top' align='left' nowrap='nowrap'>\n";
+		echo "	".$text['label-domain']."\n";
+		echo "</td>\n";
+		echo "<td width='70%' class='vtable' align='left'>\n";
+		if (empty($row['domain_uuid'])) {
+			echo "	".$text['select-global']."\n";
+		}
+		else {
+			//look up the name of the domain that owns the event
+			$sql = "select domain_name from v_domains ";
+			$sql .= "where domain_uuid = :domain_uuid ";
+			$parameters['domain_uuid'] = $row['domain_uuid'];
+			$domain_row = $database->select($sql, $parameters, 'row');
+			unset($sql, $parameters);
+			echo "	".escape(!empty($domain_row['domain_name']) ? $domain_row['domain_name'] : $row['domain_uuid'])."\n";
+		}
+		echo "</td>\n";
+		echo "</tr>\n";
+	}
 
 	echo "</table>\n";
 	echo "</div>\n";

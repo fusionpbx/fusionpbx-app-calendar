@@ -58,6 +58,9 @@
 		$apps[$x]['permissions'][$y]['name'] = 'calendar_event_all';
 		$apps[$x]['permissions'][$y]['groups'][] = 'superadmin';
 		$y++;
+		$apps[$x]['permissions'][$y]['name'] = 'calendar_event_domain';
+		$apps[$x]['permissions'][$y]['groups'][] = 'superadmin';
+		$y++;
 
 	//calendar events
 		$y = 0;

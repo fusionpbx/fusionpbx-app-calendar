@@ -55,7 +55,7 @@
 	$sql .= "calendar_event_start, ";
 	$sql .= "calendar_event_all_day ";
 	$sql .= "from v_calendar_events ";
-	$sql .= "where domain_uuid = :domain_uuid ";
+	$sql .= "where (domain_uuid = :domain_uuid or domain_uuid is null) ";
 	$sql .= "and calendar_event_start >= :week_start ";
 	$sql .= "and calendar_event_start < :week_end ";
 	$sql .= "and (calendar_event_status is null or calendar_event_status != 'cancelled') ";

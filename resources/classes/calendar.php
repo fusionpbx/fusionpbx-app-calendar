@@ -82,7 +82,7 @@ class calendar {
 	}
 
 	/**
-	 * get the events for a date range, scoped to the current tenant
+	 * get the events for a date range, scoped to the current tenant and the global events
 	 *
 	 * @param string $start_date the start of the range (Y-m-d H:i:s)
 	 * @param string $end_date the end of the range (Y-m-d H:i:s)
@@ -104,7 +104,8 @@ class calendar {
 		$sql .= "calendar_event_url, ";
 		$sql .= "calendar_event_recurrence_rule ";
 		$sql .= "from v_calendar_events ";
-		$sql .= "where domain_uuid = :domain_uuid ";
+		//include the events of the current tenant and the global events (domain_uuid is null)
+		$sql .= "where (domain_uuid = :domain_uuid or domain_uuid is null) ";
 		$parameters['domain_uuid'] = $this->domain_uuid;
 		$sql .= "and ( ";
 		$sql .= "(calendar_event_start < :end_date and (calendar_event_end is null or calendar_event_end > :start_date)) ";
@@ -753,14 +754,29 @@ class calendar {
 	 * import events from an iCal (ICS) file
 	 *
 	 * Parses the ICS content (RFC 5545), converts the VEVENT entries and saves
-	 * them for the current tenant. Datetimes are converted to the domain
+	 * them for the selected domain (or globally when the domain uuid is an empty
+	 * string). Datetimes are converted to the domain
 	 * timezone. Events without a start date, cancelled events and duplicates
 	 * (same title and start time) are skipped.
 	 *
 	 * @param string $ics_content the raw ICS content
+	 * @param string $event_type the event type to assign to the imported events (default: event)
+	 * @param string $domain_uuid the domain uuid for the imported events (null: the current domain, empty string: global)
 	 * @return array ['imported' => int, 'skipped' => int, 'invalid' => int]
 	 */
-	public function import_ics($ics_content) {
+	public function import_ics($ics_content, $event_type = 'event', $domain_uuid = null) {
+		//validate the event type assigned to the imported events
+			$allowed_event_types = ['event', 'task', 'birthday', 'holiday', 'out_of_office', 'focus_time'];
+			if (!in_array($event_type, $allowed_event_types, true)) {
+				$event_type = 'event';
+			}
+
+		//determine the domain uuid for the imported events (null: the current domain, empty string: global)
+			$import_domain_uuid = $this->domain_uuid;
+			if ($domain_uuid !== null) {
+				$import_domain_uuid = ($domain_uuid === '') ? null : (is_uuid($domain_uuid) ? $domain_uuid : $this->domain_uuid);
+			}
+
 		//initialize the results
 			$results = ['imported' => 0, 'skipped' => 0, 'invalid' => 0];
 
@@ -849,7 +865,7 @@ class calendar {
 		//get the existing events to skip the duplicates (same title and start)
 			$existing = [];
 			$sql = "select calendar_event_title, calendar_event_start from v_calendar_events ";
-			$sql .= "where domain_uuid = :domain_uuid ";
+			$sql .= "where (domain_uuid = :domain_uuid or domain_uuid is null) ";
 			$parameters['domain_uuid'] = $this->domain_uuid;
 			$rows = $this->database->select($sql, $parameters, 'all');
 			unset($sql, $parameters);
@@ -918,7 +934,7 @@ class calendar {
 
 				//build the row
 					$array['calendar_events'][$x]['calendar_event_uuid'] = uuid();
-					$array['calendar_events'][$x]['domain_uuid'] = $this->domain_uuid;
+					$array['calendar_events'][$x]['domain_uuid'] = $import_domain_uuid;
 					$array['calendar_events'][$x]['calendar_event_title'] = $title;
 					$array['calendar_events'][$x]['calendar_event_description'] = $event['description'] ?? '';
 					$array['calendar_events'][$x]['calendar_event_location'] = $event['location'] ?? '';
@@ -927,7 +943,7 @@ class calendar {
 					$array['calendar_events'][$x]['calendar_event_end'] = $end_datetime;
 					$array['calendar_events'][$x]['calendar_event_all_day'] = $all_day ? 'true' : 'false';
 					$array['calendar_events'][$x]['calendar_event_recurrence_rule'] = $event['recurrence_rule'] ?? '';
-					$array['calendar_events'][$x]['calendar_event_type'] = 'event';
+					$array['calendar_events'][$x]['calendar_event_type'] = $event_type;
 					$array['calendar_events'][$x]['calendar_event_status'] = in_array($event['status'] ?? '', ['confirmed', 'tentative']) ? $event['status'] : 'confirmed';
 					$array['calendar_events'][$x]['calendar_event_transparency'] = (($event['transparency'] ?? 'opaque') === 'transparent') ? 'transparent' : 'opaque';
 					$array['calendar_events'][$x]['calendar_event_color'] = '';

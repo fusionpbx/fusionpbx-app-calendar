@@ -71,6 +71,7 @@
 	}
 
 //initialize the variables
+	$calendar_event_is_global = false;
 	$calendar_event_title = '';
 	$calendar_event_description = '';
 	$calendar_event_location = '';
@@ -92,29 +93,35 @@
 	if (!empty($id)) {
 		$sql = "select * from v_calendar_events ";
 		$sql .= "where calendar_event_uuid = :calendar_event_uuid ";
-		$sql .= "and domain_uuid = :domain_uuid ";
+		$sql .= "and (domain_uuid = :domain_uuid or domain_uuid is null) ";
 		$parameters['calendar_event_uuid'] = $id;
 		$parameters['domain_uuid'] = $_SESSION['domain_uuid'];
 		$row = $database->select($sql, $parameters, 'row');
 		unset($sql, $parameters);
-		if (!empty($row)) {
-			$calendar_event_title = $row['calendar_event_title'];
-			$calendar_event_description = $row['calendar_event_description'];
-			$calendar_event_location = $row['calendar_event_location'];
-			$calendar_event_timezone = !empty($row['calendar_event_timezone']) ? $row['calendar_event_timezone'] : $calendar_event_timezone;
-			$calendar_event_start = $row['calendar_event_start'];
-			$calendar_event_end = $row['calendar_event_end'];
-			$calendar_event_all_day = $row['calendar_event_all_day'];
-			$calendar_event_recurrence_rule = $row['calendar_event_recurrence_rule'];
-			$calendar_event_type = !empty($row['calendar_event_type']) ? $row['calendar_event_type'] : 'event';
-			$calendar_event_status = $row['calendar_event_status'];
-			$calendar_event_transparency = $row['calendar_event_transparency'];
-			$calendar_event_color = $row['calendar_event_color'];
-			$calendar_event_url = $row['calendar_event_url'];
-			$calendar_event_reminder_enabled = ($row['calendar_event_reminder_enabled'] ?? 'false') == 'true' ? 'true' : 'false';
-			$calendar_event_reminder_minutes = !empty($row['calendar_event_reminder_minutes']) ? $row['calendar_event_reminder_minutes'] : '15';
-			$calendar_event_reminder_email = $row['calendar_event_reminder_email'] ?? '';
+		//stop when the event does not exist or belongs to another domain
+		if (empty($row)) {
+			echo "access denied";
+			exit;
 		}
+
+		//track the domain of the event (global events have no domain_uuid)
+		$calendar_event_is_global = empty($row['domain_uuid']);
+		$calendar_event_title = $row['calendar_event_title'];
+		$calendar_event_description = $row['calendar_event_description'];
+		$calendar_event_location = $row['calendar_event_location'];
+		$calendar_event_timezone = !empty($row['calendar_event_timezone']) ? $row['calendar_event_timezone'] : $calendar_event_timezone;
+		$calendar_event_start = $row['calendar_event_start'];
+		$calendar_event_end = $row['calendar_event_end'];
+		$calendar_event_all_day = $row['calendar_event_all_day'];
+		$calendar_event_recurrence_rule = $row['calendar_event_recurrence_rule'];
+		$calendar_event_type = !empty($row['calendar_event_type']) ? $row['calendar_event_type'] : 'event';
+		$calendar_event_status = $row['calendar_event_status'];
+		$calendar_event_transparency = $row['calendar_event_transparency'];
+		$calendar_event_color = $row['calendar_event_color'];
+		$calendar_event_url = $row['calendar_event_url'];
+		$calendar_event_reminder_enabled = ($row['calendar_event_reminder_enabled'] ?? 'false') == 'true' ? 'true' : 'false';
+		$calendar_event_reminder_minutes = !empty($row['calendar_event_reminder_minutes']) ? $row['calendar_event_reminder_minutes'] : '15';
+		$calendar_event_reminder_email = $row['calendar_event_reminder_email'] ?? '';
 	}
 
 //process the http post
@@ -142,10 +149,25 @@
 				}
 			}
 
+			//global events can only be edited by users with the domain permission
+			if ($calendar_event_is_global && !permission_exists('calendar_event_domain')) {
+				echo "access denied";
+				exit;
+			}
+
+			//get the global flag from the request (only offered to users with the domain permission)
+			$calendar_event_global = false;
+			if (isset($_POST['calendar_event_global']) && permission_exists('calendar_event_domain')) {
+				$calendar_event_global = ($_POST['calendar_event_global'] === 'true');
+			}
+
+			//determine the domain uuid for the event (empty string = global)
+			$domain_uuid = $calendar_event_global ? '' : $_SESSION['domain_uuid'];
+
 		//prepare the array
 			$x = 0;
 			$array['calendar_events'][$x]['calendar_event_uuid'] = !empty($id) ? $id : uuid();
-			$array['calendar_events'][$x]['domain_uuid'] = $_SESSION['domain_uuid'];
+			$array['calendar_events'][$x]['domain_uuid'] = is_uuid($domain_uuid) ? $domain_uuid : null;
 			$array['calendar_events'][$x]['calendar_event_title'] = trim($_POST['calendar_event_title'] ?? '');
 			$array['calendar_events'][$x]['calendar_event_description'] = trim($_POST['calendar_event_description'] ?? '');
 			$array['calendar_events'][$x]['calendar_event_location'] = trim($_POST['calendar_event_location'] ?? '');
@@ -170,11 +192,14 @@
 				message::add($text['message-required_title'],'negative');
 				$error = true;
 			}
-			if (empty($array['calendar_events'][$x]['calendar_event_start']) || empty($array['calendar_events'][$x]['calendar_event_end'])) {
-				message::add($text['message-required_start_end'],'negative');
-				$error = true;
+			//the start and end are not required for all day events
+			if ($array['calendar_events'][$x]['calendar_event_all_day'] != 'true') {
+				if (empty($array['calendar_events'][$x]['calendar_event_start']) || empty($array['calendar_events'][$x]['calendar_event_end'])) {
+					message::add($text['message-required_start_end'],'negative');
+					$error = true;
+				}
 			}
-			if (!$error && strtotime($array['calendar_events'][$x]['calendar_event_end']) < strtotime($array['calendar_events'][$x]['calendar_event_start'])) {
+			if (!$error && !empty($array['calendar_events'][$x]['calendar_event_start']) && !empty($array['calendar_events'][$x]['calendar_event_end']) && strtotime($array['calendar_events'][$x]['calendar_event_end']) < strtotime($array['calendar_events'][$x]['calendar_event_start'])) {
 				message::add($text['message-invalid_date_range'],'negative');
 				$error = true;
 			}
@@ -490,6 +515,26 @@
 		echo "</td>\n";
 		echo "</tr>\n";
 
+	if (permission_exists('calendar_event_domain')) {
+		echo "<tr>\n";
+		echo "<td width='30%' class='vncell' valign='top' align='left' nowrap='nowrap'>\n";
+		echo "	".$text['select-global']."\n";
+		echo "</td>\n";
+		echo "<td width='70%' class='vtable' align='left'>\n";
+		if ($input_toggle_style_switch) {
+			echo "	<span class='switch'>\n";
+		}
+		echo "	<select class='formfld' name='calendar_event_global' id='calendar_event_global'>\n";
+		echo "		<option value='false' ".($calendar_event_is_global ? null : "selected='selected'").">".$text['option-false']."</option>\n";
+		echo "		<option value='true' ".($calendar_event_is_global ? "selected='selected'" : null).">".$text['option-true']."</option>\n";
+		echo "	</select>\n";
+		if ($input_toggle_style_switch) {
+			echo "		<span class='slider'></span>\n";
+			echo "	</span>\n";
+		}
+		echo "</td>\n";
+		echo "</tr>\n";
+	}
 	echo "</table>\n";
 	echo "</div>\n";
 

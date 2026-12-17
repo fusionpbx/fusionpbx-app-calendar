@@ -56,6 +56,24 @@
 	}
 	$search = trim($_POST['search'] ?? $_GET['search'] ?? '');
 
+//get the event type to assign to the imported events
+	$calendar_event_type = $_POST['calendar_event_type'] ?? 'event';
+	if (!in_array($calendar_event_type, ['event', 'task', 'birthday', 'holiday', 'out_of_office', 'focus_time'])) {
+		$calendar_event_type = 'event';
+	}
+
+//get the global flag for the imported events (only offered to users with the domain permission)
+	$calendar_event_global = false;
+	if (isset($_POST['calendar_event_global']) && permission_exists('calendar_event_domain')) {
+		$calendar_event_global = ($_POST['calendar_event_global'] === 'true');
+	}
+
+//determine the domain uuid for the imported events (empty string = global)
+	$domain_uuid = $calendar_event_global ? '' : $_SESSION['domain_uuid'];
+
+//determine if the theme uses the toggle switch style for boolean inputs (same logic as resources/header.php)
+	$input_toggle_style_switch = (substr($settings->get('theme', 'input_toggle_style', 'switch_round'), 0, 6) == 'switch');
+
 //create token
 	$object = new token;
 	$token = $object->create($_SERVER['PHP_SELF']);
@@ -104,7 +122,7 @@
 					$import_error = $text['message-invalid_ics_file'] ?? 'The uploaded file is not a valid iCal (ICS) file.';
 				}
 				else {
-					$import_results = $calendar->import_ics($ics_content);
+					$import_results = $calendar->import_ics($ics_content, $calendar_event_type, $domain_uuid);
 				}
 			}
 
@@ -138,16 +156,16 @@
 				echo "<!DOCTYPE html>\n";
 				echo "<html>\n";
 				echo "<head>\n";
-				echo "\t<title>".escape($text['title-calendar_event_import'] ?? 'Import Events')."</title>\n";
+				echo "	<title>".escape($text['title-calendar_event_import'] ?? 'Import Events')."</title>\n";
 				echo "</head>\n";
 				echo "<body style='margin: 0; padding: 24px; font-family: arial; font-size: 13px; text-align: center;'>\n";
-				echo "\t<p style='margin: 0;'>".escape(!empty($import_message) ? $import_message : ($text['message-ics_imported'] ?? 'Events imported'))."</p>\n";
-				echo "\t<script>\n";
-				echo "\t\tif (window.parent && window.parent !== window && typeof window.parent.calendar_import_close === 'function') {\n";
-				echo "\t\t\twindow.parent.calendar_import_close();\n";
-				echo "\t\t\twindow.setTimeout(function() { window.parent.location.reload(); }, 450);\n";
-				echo "\t\t}\n";
-				echo "\t</script>\n";
+				echo "	<p style='margin: 0;'>".escape(!empty($import_message) ? $import_message : ($text['message-ics_imported'] ?? 'Events imported'))."</p>\n";
+				echo "	<script>\n";
+				echo "		if (window.parent && window.parent !== window && typeof window.parent.calendar_import_close === 'function') {\n";
+				echo "			window.parent.calendar_import_close();\n";
+				echo "			window.setTimeout(function() { window.parent.location.reload(); }, 450);\n";
+				echo "		}\n";
+				echo "	</script>\n";
 				echo "</body>\n";
 				echo "</html>\n";
 				exit;
@@ -160,19 +178,19 @@
 			echo "<!DOCTYPE html>\n";
 			echo "<html>\n";
 			echo "<head>\n";
-			echo "\t<title>".escape($text['title-calendar_event_import'] ?? 'Import Events')."</title>\n";
+			echo "	<title>".escape($text['title-calendar_event_import'] ?? 'Import Events')."</title>\n";
 			echo "</head>\n";
 			echo "<body style='margin: 0; padding: 24px; font-family: arial; font-size: 13px; text-align: center;'>\n";
-			echo "\t<p style='margin: 0 0 12px 0;'>".escape(!empty($import_message) ? $import_message : ($text['message-ics_imported'] ?? 'Events imported'))."</p>\n";
-			echo "\t<script>\n";
-			echo "\t\tif (window.opener && !window.opener.closed) {\n";
-			echo "\t\t\twindow.opener.location.href = ".json_encode($redirect_url).";\n";
-			echo "\t\t\twindow.opener.focus();\n";
-			echo "\t\t}\n";
-			echo "\t\twindow.setTimeout(function() { window.close(); }, 500);\n";
-			echo "\t\twindow.setTimeout(function() { var link = document.getElementById('done_link'); if (link) { link.style.display = 'inline'; } }, 800);\n";
-			echo "\t</script>\n";
-			echo "\t<a id='done_link' href='".escape($redirect_url)."' style='display: none;'>".escape($text['button-close'] ?? 'Close')."</a>\n";
+			echo "	<p style='margin: 0 0 12px 0;'>".escape(!empty($import_message) ? $import_message : ($text['message-ics_imported'] ?? 'Events imported'))."</p>\n";
+			echo "	<script>\n";
+			echo "		if (window.opener && !window.opener.closed) {\n";
+			echo "			window.opener.location.href = ".json_encode($redirect_url).";\n";
+			echo "			window.opener.focus();\n";
+			echo "		}\n";
+			echo "		window.setTimeout(function() { window.close(); }, 500);\n";
+			echo "		window.setTimeout(function() { var link = document.getElementById('done_link'); if (link) { link.style.display = 'inline'; } }, 800);\n";
+			echo "	</script>\n";
+			echo "	<a id='done_link' href='".escape($redirect_url)."' style='display: none;'>".escape($text['button-close'] ?? 'Close')."</a>\n";
 			echo "</body>\n";
 			echo "</html>\n";
 		exit;
@@ -186,76 +204,103 @@
 
 //show the import form
 	echo "<form id='form_ics_import' class='calendar_import_form' method='post' enctype='multipart/form-data'>\n";
-	echo "\t<input type='hidden' name='".$token['name']."' value='".$token['hash']."'>\n";
-	echo "\t<input type='hidden' name='view' value='".escape($view)."'>\n";
-	echo "\t<input type='hidden' name='date' value='".escape($date)."'>\n";
+	echo "	<input type='hidden' name='".$token['name']."' value='".$token['hash']."'>\n";
+	echo "	<input type='hidden' name='view' value='".escape($view)."'>\n";
+	echo "	<input type='hidden' name='date' value='".escape($date)."'>\n";
 	if (!empty($search)) {
-		echo "\t<input type='hidden' name='search' value='".escape($search)."'>\n";
+		echo "	<input type='hidden' name='search' value='".escape($search)."'>\n";
 	}
-	echo "\t<input name='ulfile' type='file' id='ulfile' class='calendar_import_input' accept='.ics,text/calendar'>\n";
-	echo "\t<div class='calendar_import_zone' id='calendar_import_zone'>\n";
-	echo "\t\t<span class='calendar_import_zone_icon'><i class='fa fa-upload'></i></span>\n";
-	echo "\t\t<span class='calendar_import_zone_text'>".escape($text['label-ics_import_drop'] ?? 'Drag & drop an iCal (ICS) file here')."</span>\n";
-	echo "\t\t<span class='calendar_import_zone_or'>".escape($text['label-ics_import_or'] ?? 'or')."</span>\n";
-	echo "\t</div>\n";
-	echo "\t<div class='calendar_import_file'>\n";
-	echo "\t\t".button::create(['type'=>'button','label'=>$text['button-browse'] ?? 'Browse','icon'=>'folder-open','id'=>'btn_browse','name'=>'btn_browse','onclick'=>"document.getElementById('ulfile').click();"])."\n";
-	echo "\t\t<span id='calendar_import_file_name' class='calendar_import_file_name'></span>\n";
-	echo "\t</div>\n";
-	echo "\t<div class='calendar_import_actions'>\n";
-	echo "\t\t".button::create(['type'=>'submit','label'=>$text['label-ics_import'] ?? $text['button-import'] ?? 'Import','icon'=>$settings->get('theme', 'button_icon_import'),'id'=>'btn_import','name'=>'btn_import'])."\n";
-	echo "\t\t".button::create(['type'=>'button','label'=>$text['button-cancel'] ?? 'Cancel','icon'=>$settings->get('theme', 'button_icon_cancel'),'id'=>'btn_cancel','name'=>'btn_cancel','onclick'=>$cancel_onclick])."\n";
-	echo "\t</div>\n";
+	echo "	<input name='ulfile' type='file' id='ulfile' class='calendar_import_input' accept='.ics,text/calendar'>\n";
+	echo "	<div class='calendar_import_zone' id='calendar_import_zone'>\n";
+	echo "		<span class='calendar_import_zone_icon'><i class='fa fa-upload'></i></span>\n";
+	echo "		<span class='calendar_import_zone_text'>".escape($text['label-ics_import_drop'] ?? 'Drag & drop an iCal (ICS) file here')."</span>\n";
+	echo "		<span class='calendar_import_zone_or'>".escape($text['label-ics_import_or'] ?? 'or')."</span>\n";
+	echo "	</div>\n";
+	echo "	<div class='calendar_import_file'>\n";
+	echo "		".button::create(['type'=>'button','label'=>$text['button-browse'] ?? 'Browse','icon'=>'folder-open','id'=>'btn_browse','name'=>'btn_browse','onclick'=>"document.getElementById('ulfile').click();"])."\n";
+	echo "		<span id='calendar_import_file_name' class='calendar_import_file_name'></span>\n";
+	echo "	</div>\n";
+	echo "	<div class='calendar_import_type'>\n";
+	echo "		<label for='calendar_event_type'>".escape($text['label-calendar_event_type'] ?? 'Type')."</label>\n";
+	echo "		<select class='formfld' name='calendar_event_type' id='calendar_event_type'>\n";
+	echo "			<option value='event'".($calendar_event_type == 'event' ? " selected='selected'" : null).">".escape($text['option-type_event'] ?? 'Event')."</option>\n";
+	echo "			<option value='task'".($calendar_event_type == 'task' ? " selected='selected'" : null).">".escape($text['option-type_task'] ?? 'Task')."</option>\n";
+	echo "			<option value='birthday'".($calendar_event_type == 'birthday' ? " selected='selected'" : null).">".escape($text['option-type_birthday'] ?? 'Birthday')."</option>\n";
+	echo "			<option value='holiday'".($calendar_event_type == 'holiday' ? " selected='selected'" : null).">".escape($text['option-type_holiday'] ?? 'Holiday')."</option>\n";
+	echo "			<option value='out_of_office'".($calendar_event_type == 'out_of_office' ? " selected='selected'" : null).">".escape($text['option-type_out_of_office'] ?? 'Out of Office')."</option>\n";
+	echo "			<option value='focus_time'".($calendar_event_type == 'focus_time' ? " selected='selected'" : null).">".escape($text['option-type_focus_time'] ?? 'Focus Time')."</option>\n";
+	echo "		</select>\n";
+	echo "	</div>\n";
+	if (permission_exists('calendar_event_domain')) {
+		echo "	<div class='calendar_import_type'>\n";
+		echo "		<label for='calendar_event_global'>".escape($text['select-global'] ?? 'Global')."</label>\n";
+		if ($input_toggle_style_switch) {
+			echo "		<span class='switch'>\n";
+		}
+		echo "		<select class='formfld' name='calendar_event_global' id='calendar_event_global'>\n";
+		echo "			<option value='false' ".($calendar_event_global ? null : "selected='selected'").">".escape($text['option-false'] ?? 'false')."</option>\n";
+		echo "			<option value='true' ".($calendar_event_global ? "selected='selected'" : null).">".escape($text['option-true'] ?? 'true')."</option>\n";
+		echo "		</select>\n";
+		if ($input_toggle_style_switch) {
+			echo "			<span class='slider'></span>\n";
+			echo "		</span>\n";
+		}
+		echo "	</div>\n";
+	}
+	echo "	<div class='calendar_import_actions'>\n";
+	echo "		".button::create(['type'=>'submit','label'=>$text['label-ics_import'] ?? $text['button-import'] ?? 'Import','icon'=>$settings->get('theme', 'button_icon_import'),'id'=>'btn_import','name'=>'btn_import'])."\n";
+	echo "		".button::create(['type'=>'button','label'=>$text['button-cancel'] ?? 'Cancel','icon'=>$settings->get('theme', 'button_icon_cancel'),'id'=>'btn_cancel','name'=>'btn_cancel','onclick'=>$cancel_onclick])."\n";
+	echo "	</div>\n";
 	echo "</form>\n";
 //add the drag and drop behavior
-	echo "\t<script>\n";
-	echo "\t(function() {\n";
-	echo "\t\tvar zone = document.getElementById('calendar_import_zone');\n";
-	echo "\t\tvar input = document.getElementById('ulfile');\n";
-	echo "\t\tvar file_name = document.getElementById('calendar_import_file_name');\n";
-	echo "\t\tvar no_file_message = ".json_encode($text['message-no_file_selected'] ?? 'No file selected.').";\n";
-	echo "\t\tvar invalid_type_message = ".json_encode($text['message-invalid_file_type'] ?? 'Invalid file type. Please select an iCal (ICS) file.').";\n";
-	echo "\t\tfunction show_selected_file() {\n";
-	echo "\t\t\tif (input.files && input.files.length > 0) {\n";
-	echo "\t\t\t\tfile_name.textContent = input.files[0].name;\n";
-	echo "\t\t\t\tfile_name.classList.add('calendar_import_file_name_selected');\n";
-	echo "\t\t\t}\n";
-	echo "\t\t\telse {\n";
-	echo "\t\t\t\tfile_name.textContent = '';\n";
-	echo "\t\t\t\tfile_name.classList.remove('calendar_import_file_name_selected');\n";
-	echo "\t\t\t}\n";
-	echo "\t\t}\n";
-	echo "\t\tinput.addEventListener('change', show_selected_file);\n";
-	echo "\t\tzone.addEventListener('click', function() { input.click(); });\n";
-	echo "\t\t['dragenter', 'dragover'].forEach(function(type) {\n";
-	echo "\t\t\tzone.addEventListener(type, function(e) { e.preventDefault(); e.stopPropagation(); zone.classList.add('calendar_import_zone_dragover'); });\n";
-	echo "\t\t});\n";
-	echo "\t\t['dragleave', 'dragend'].forEach(function(type) {\n";
-	echo "\t\t\tzone.addEventListener(type, function(e) { e.preventDefault(); e.stopPropagation(); zone.classList.remove('calendar_import_zone_dragover'); });\n";
-	echo "\t\t});\n";
-	echo "\t\tzone.addEventListener('drop', function(e) {\n";
-	echo "\t\t\te.preventDefault();\n";
-	echo "\t\t\te.stopPropagation();\n";
-	echo "\t\t\tzone.classList.remove('calendar_import_zone_dragover');\n";
-	echo "\t\t\tif (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {\n";
-	echo "\t\t\t\tinput.files = e.dataTransfer.files;\n";
-	echo "\t\t\t\tshow_selected_file();\n";
-	echo "\t\t\t}\n";
-	echo "\t\t});\n";
-	echo "\t\tdocument.getElementById('form_ics_import').addEventListener('submit', function(e) {\n";
-	echo "\t\t\tif (!input.files || input.files.length === 0) {\n";
-	echo "\t\t\t\te.preventDefault();\n";
-	echo "\t\t\t\talert(no_file_message);\n";
-	echo "\t\t\t\treturn;\n";
-	echo "\t\t\t}\n";
-	echo "\t\t\tvar name = input.files[0].name || '';\n";
-	echo "\t\t\tif (name.toLowerCase().split('.').pop() !== 'ics') {\n";
-	echo "\t\t\t\te.preventDefault();\n";
-	echo "\t\t\t\talert(invalid_type_message);\n";
-	echo "\t\t\t}\n";
-	echo "\t\t});\n";
-	echo "\t})();\n";
-	echo "\t</script>\n";
+	echo "	<script>\n";
+	echo "	(function() {\n";
+	echo "		var zone = document.getElementById('calendar_import_zone');\n";
+	echo "		var input = document.getElementById('ulfile');\n";
+	echo "		var file_name = document.getElementById('calendar_import_file_name');\n";
+	echo "		var no_file_message = ".json_encode($text['message-no_file_selected'] ?? 'No file selected.').";\n";
+	echo "		var invalid_type_message = ".json_encode($text['message-invalid_file_type'] ?? 'Invalid file type. Please select an iCal (ICS) file.').";\n";
+	echo "		function show_selected_file() {\n";
+	echo "			if (input.files && input.files.length > 0) {\n";
+	echo "				file_name.textContent = input.files[0].name;\n";
+	echo "				file_name.classList.add('calendar_import_file_name_selected');\n";
+	echo "			}\n";
+	echo "			else {\n";
+	echo "				file_name.textContent = '';\n";
+	echo "				file_name.classList.remove('calendar_import_file_name_selected');\n";
+	echo "			}\n";
+	echo "		}\n";
+	echo "		input.addEventListener('change', show_selected_file);\n";
+	echo "		zone.addEventListener('click', function() { input.click(); });\n";
+	echo "		['dragenter', 'dragover'].forEach(function(type) {\n";
+	echo "			zone.addEventListener(type, function(e) { e.preventDefault(); e.stopPropagation(); zone.classList.add('calendar_import_zone_dragover'); });\n";
+	echo "		});\n";
+	echo "		['dragleave', 'dragend'].forEach(function(type) {\n";
+	echo "			zone.addEventListener(type, function(e) { e.preventDefault(); e.stopPropagation(); zone.classList.remove('calendar_import_zone_dragover'); });\n";
+	echo "		});\n";
+	echo "		zone.addEventListener('drop', function(e) {\n";
+	echo "			e.preventDefault();\n";
+	echo "			e.stopPropagation();\n";
+	echo "			zone.classList.remove('calendar_import_zone_dragover');\n";
+	echo "			if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {\n";
+	echo "				input.files = e.dataTransfer.files;\n";
+	echo "				show_selected_file();\n";
+	echo "			}\n";
+	echo "		});\n";
+	echo "		document.getElementById('form_ics_import').addEventListener('submit', function(e) {\n";
+	echo "			if (!input.files || input.files.length === 0) {\n";
+	echo "				e.preventDefault();\n";
+	echo "				alert(no_file_message);\n";
+	echo "				return;\n";
+	echo "			}\n";
+	echo "			var name = input.files[0].name || '';\n";
+	echo "			if (name.toLowerCase().split('.').pop() !== 'ics') {\n";
+	echo "				e.preventDefault();\n";
+	echo "				alert(invalid_type_message);\n";
+	echo "			}\n";
+	echo "		});\n";
+	echo "	})();\n";
+	echo "	</script>\n";
 
 	$form_and_script = ob_get_clean();
 
@@ -264,23 +309,23 @@
 		echo "<!DOCTYPE html>\n";
 		echo "<html>\n";
 		echo "<head>\n";
-		echo "\t<meta charset='utf-8'>\n";
-		echo "\t<title>".escape($text['title-calendar_event_import'] ?? 'Import Events')."</title>\n";
-		echo "\t<link rel='stylesheet' type='text/css' href='".PROJECT_PATH."/resources/fontawesome/css/all.min.css.php'>\n";
-		echo "\t<link rel='stylesheet' type='text/css' href='".PROJECT_PATH."/themes/default/css.php'>\n";
-		echo "\t<link rel='stylesheet' type='text/css' href='resources/css/calendar.php?updated=".time()."'>\n";
+		echo "	<meta charset='utf-8'>\n";
+		echo "	<title>".escape($text['title-calendar_event_import'] ?? 'Import Events')."</title>\n";
+		echo "	<link rel='stylesheet' type='text/css' href='".PROJECT_PATH."/resources/fontawesome/css/all.min.css.php'>\n";
+		echo "	<link rel='stylesheet' type='text/css' href='".PROJECT_PATH."/themes/default/css.php'>\n";
+		echo "	<link rel='stylesheet' type='text/css' href='resources/css/calendar.php?updated=".time()."'>\n";
 		echo "</head>\n";
 		echo "<body class='calendar_import_embed'>\n";
 		//show the title (calendar icon and import)
-		echo "\t<div class='calendar_import_title'>\n";
-		echo "\t\t<span class='calendar_import_title_icon'><i class='fa fa-calendar'></i></span>\n";
-		echo "\t\t<span class='calendar_import_title_text'>".escape($text['label-ics_import'] ?? 'Import')."</span>\n";
-		echo "\t</div>\n";
+		echo "	<div class='calendar_import_title'>\n";
+		echo "		<span class='calendar_import_title_icon'><i class='fa fa-calendar'></i></span>\n";
+		echo "		<span class='calendar_import_title_text'>".escape($text['label-ics_import'] ?? 'Import')."</span>\n";
+		echo "	</div>\n";
 		if (!empty($import_error)) {
-			echo "\t<div class='calendar_import_error'>".escape($import_error)."</div>\n";
+			echo "	<div class='calendar_import_error'>".escape($import_error)."</div>\n";
 		}
 		echo $form_and_script;
-		echo "\t<script language='JavaScript' type='text/javascript' src='".PROJECT_PATH."/resources/fontawesome/js/all.min.js.php' defer></script>\n";
+		echo "	<script language='JavaScript' type='text/javascript' src='".PROJECT_PATH."/resources/fontawesome/js/all.min.js.php' defer></script>\n";
 		echo "</body>\n";
 		echo "</html>\n";
 		exit;

@@ -140,9 +140,9 @@
 	// echo "	<div style='clear: both;'></div>\n";
 	// echo "</div>\n";
 
-//show the navigation buttons, the current date title and the view controls on the same line
-	echo "<div class='calendar_title'>\n";
-	echo "	<div class='calendar_title_text'>\n";
+//show the current date title and the view controls in the action bar
+	echo "<div class='action_bar' id='action_bar'>\n";
+	echo "	<div class='heading'><b>";
 	switch ($view) {
 		case 'day':
 			echo date('l, F j, Y', strtotime($date));
@@ -157,17 +157,16 @@
 			echo date('Y', strtotime($date));
 			break;
 	}
+	echo "</b>";
 	if (!empty($search)) {
-		echo " <span class='calendar_search_indicator'>(".$text['label-search_results'].": ".count($events).")</span>";
+		echo " <span style='font-size: 12px; font-weight: normal;'>(".$text['label-search_results'].": ".count($events).")</span>";
 	}
-	echo "	</div>\n";
-	echo "	<div class='calendar_navigation'>\n";
-	echo button::create(['type'=>'button','title'=>$text['button-previous'],'icon'=>'chevron-left','class'=>'link','link'=>'calendar.php?view='.urlencode($view).'&date='.urlencode($previous_date).(!empty($search) ? '&search='.urlencode($search) : null)]);
-	echo button::create(['type'=>'button','label'=>$text['button-today'],'class'=>'link','link'=>'calendar.php?view='.urlencode($view).'&date='.urlencode(date('Y-m-d')).(!empty($search) ? '&search='.urlencode($search) : null)]);
-	echo button::create(['type'=>'button','title'=>$text['button-next'],'icon'=>'chevron-right','class'=>'link','link'=>'calendar.php?view='.urlencode($view).'&date='.urlencode($next_date).(!empty($search) ? '&search='.urlencode($search) : null)]);
-	echo "	</div>\n";
-	echo "	<div class='calendar_views'>\n";
-	echo "		<form id='form_view' class='inline' method='get'>\n";
+	echo "</div>\n";
+	echo "	<div class='actions'>\n";
+	echo button::create(['type'=>'button','title'=>$text['button-previous'],'icon'=>'chevron-left','id'=>'btn_previous','name'=>'btn_previous','class'=>'link','link'=>'calendar.php?view='.urlencode($view).'&date='.urlencode($previous_date).(!empty($search) ? '&search='.urlencode($search) : null)]);
+	echo button::create(['type'=>'button','label'=>$text['button-today'],'id'=>'btn_today','name'=>'btn_today','class'=>'link','link'=>'calendar.php?view='.urlencode($view).'&date='.urlencode(date('Y-m-d')).(!empty($search) ? '&search='.urlencode($search) : null)]);
+	echo button::create(['type'=>'button','title'=>$text['button-next'],'icon'=>'chevron-right','id'=>'btn_next','name'=>'btn_next','class'=>'link','link'=>'calendar.php?view='.urlencode($view).'&date='.urlencode($next_date).(!empty($search) ? '&search='.urlencode($search) : null)]);
+	echo "		<form id='form_view' class='inline' method='get' style='margin-left: 15px;'>\n";
 	echo "			<input type='hidden' name='date' value='".escape($date)."'>\n";
 	if (!empty($search)) {
 		echo "			<input type='hidden' name='search' value='".escape($search)."'>\n";
@@ -189,8 +188,8 @@
 		echo button::create(['type'=>'button','label'=>$text['label-ics_import'] ?? $text['button-import'] ?? 'Import','icon'=>$settings->get('theme', 'button_icon_import'),'id'=>'btn_ics_import','name'=>'btn_ics_import','style'=>'margin-left: 10px;','onclick'=>'calendar_import_open();']);
 	}
 	echo "	</div>\n";
+	echo "	<div style='clear: both;'></div>\n";
 	echo "</div>\n";
-	echo "<br />\n";
 
 //get the visible date range for the current view (used by the export)
 	switch ($view) {
