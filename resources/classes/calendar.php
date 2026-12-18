@@ -339,11 +339,15 @@ class calendar {
 			];
 		}
 		//determine how many columns are used so overlapping events can share the width
+		//the time label column has a fixed width (--calendar_day_gutter in the css), so the events
+		//are positioned with calc() to the right of it; a percentage gutter would shrink below the
+		//label column at narrow widths and make the events overlap the time labels
 		$column_count = max(count($columns), 1);
-		$width = floor((100 - 6) / $column_count); //6% reserved for the time labels
 		foreach ($blocks as $block) {
-			$left = 6 + $block['column'] * $width;
-			$html .= "			".$this->render_event_chip($block['event'], ['class' => ' calendar_day_event', 'style' => 'top: '.$block['top'].'px; height: '.($block['height'] - 2).'px; left: '.$left.'%; width: '.($width - 1).'%;']);
+			$column_ratio = round($block['column'] / $column_count, 4);
+			$left = 'calc(var(--calendar_day_gutter) + (100% - var(--calendar_day_gutter)) * '.$column_ratio.')';
+			$width = 'calc((100% - var(--calendar_day_gutter)) / '.$column_count.' - 4px)';
+			$html .= "			".$this->render_event_chip($block['event'], ['class' => ' calendar_day_event', 'style' => 'top: '.$block['top'].'px; height: '.($block['height'] - 2).'px; left: '.$left.'; width: '.$width.';']);
 		}
 
 		$html .= "		</div>\n";

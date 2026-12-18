@@ -237,7 +237,10 @@
 
 /* day view quarter hour time grid */
 
+/* the gutter is the width of the time label column; the events are positioned
+   to the right of it (see render_day_view() and .calendar_day_drag_selection) */
 .calendar_day_grid {
+	--calendar_day_gutter: 58px; /* 4px slot padding + 48px time label + 6px gap */
 	display: flex;
 	flex-direction: column;
 	margin-top: 8px;
@@ -249,6 +252,7 @@
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 6px;
+	box-sizing: border-box; /* the slots must be exactly 28px tall; the event positioning in render_day_view() and the drag selection in calendar.php depend on it */
 	min-height: 28px;
 	padding: 2px 4px;
 	border-bottom: 1px solid <?=$calendar_overlay?>;
@@ -265,6 +269,7 @@
 	opacity: 0.7;
 	text-align: right;
 	font-variant-numeric: tabular-nums;
+	white-space: nowrap; /* never wrap; a wrapped label would make the slot taller than 28px */
 }
 
 .calendar_day_slot:nth-child(4n+1) .calendar_day_slot_time {
@@ -305,7 +310,7 @@
 
 .calendar_day_drag_selection {
 	position: absolute;
-	left: 6%;
+	left: var(--calendar_day_gutter);
 	right: 1%;
 	background: <?=$calendar_accent_hover?>;
 	border: 1px dashed <?=$calendar_accent_color?>;
@@ -321,6 +326,7 @@
 	margin-bottom: 0;
 	overflow: hidden;
 	z-index: 1;
+	box-sizing: border-box; /* the inline width set by render_day_view() must include the chip's padding and border */
 }
 
 .calendar_day_event .calendar_event_time {
