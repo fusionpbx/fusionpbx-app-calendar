@@ -163,6 +163,15 @@
 	}
 	echo "</div>\n";
 	echo "	<div class='actions'>\n";
+	echo "<form id='form_search' class='inline' method='get' style='margin-left: 15px; margin-right: 15px;'>\n";
+	echo "	<input type='hidden' name='view' value='".escape($view)."'>\n";
+	echo "	<input type='hidden' name='date' value='".escape($date)."'>\n";
+	echo "	<input type='text' class='txt list-search' name='search' id='search' value=\"".escape($search)."\" placeholder='".$text['label-search']."'>\n";
+	echo button::create(['label'=>$text['button-search'],'icon'=>$settings->get('theme', 'button_icon_search'),'type'=>'submit','id'=>'btn_search']);
+	if (!empty($search)) {
+		echo button::create(['label'=>$text['button-clear'],'icon'=>'times','type'=>'button','id'=>'btn_clear','link'=>'calendar.php?view='.urlencode($view).'&date='.urlencode($date)]);
+	}
+	echo "</form>\n";
 	echo button::create(['type'=>'button','title'=>$text['button-previous'],'icon'=>'chevron-left','id'=>'btn_previous','name'=>'btn_previous','class'=>'link','link'=>'calendar.php?view='.urlencode($view).'&date='.urlencode($previous_date).(!empty($search) ? '&search='.urlencode($search) : null)]);
 	echo button::create(['type'=>'button','label'=>$text['button-today'],'id'=>'btn_today','name'=>'btn_today','class'=>'link','link'=>'calendar.php?view='.urlencode($view).'&date='.urlencode(date('Y-m-d')).(!empty($search) ? '&search='.urlencode($search) : null)]);
 	echo button::create(['type'=>'button','title'=>$text['button-next'],'icon'=>'chevron-right','id'=>'btn_next','name'=>'btn_next','class'=>'link','link'=>'calendar.php?view='.urlencode($view).'&date='.urlencode($next_date).(!empty($search) ? '&search='.urlencode($search) : null)]);
@@ -177,6 +186,9 @@
 	echo "			<option value='month'".($view == 'month' ? " selected='selected'" : null).">".$text['button-month']."</option>\n";
 	echo "			<option value='year'".($view == 'year' ? " selected='selected'" : null).">".$text['button-year']."</option>\n";
 	echo "			</select>\n";
+	if (permission_exists('calendar_event_add')) {
+		echo button::create(['type'=>'button','label'=>$text['label-ics_import'] ?? $text['button-import'] ?? 'Import','icon'=>$settings->get('theme', 'button_icon_import'),'id'=>'btn_ics_import','name'=>'btn_ics_import','style'=>'margin-left: 10px;','onclick'=>'calendar_import_open();']);
+	}
 	if (permission_exists('calendar_event_view')) {
 		echo button::create(['type'=>'button','label'=>$text['label-ics_export'],'icon'=>'download','id'=>'btn_ics','name'=>'btn_ics','style'=>'margin-left: 10px;','link'=>'calendar_ics.php?view='.urlencode($view).'&date='.urlencode($date).(!empty($search) ? '&search='.urlencode($search) : null)]);
 	}
@@ -184,9 +196,6 @@
 	echo button::create(['label'=>$text['button-search'],'icon'=>$settings->get('theme', 'button_icon_search'),'type'=>'submit']);
 	echo "			</noscript>\n";
 	echo "		</form>\n";
-	if (permission_exists('calendar_event_add')) {
-		echo button::create(['type'=>'button','label'=>$text['label-ics_import'] ?? $text['button-import'] ?? 'Import','icon'=>$settings->get('theme', 'button_icon_import'),'id'=>'btn_ics_import','name'=>'btn_ics_import','style'=>'margin-left: 10px;','onclick'=>'calendar_import_open();']);
-	}
 	echo "	</div>\n";
 	echo "	<div style='clear: both;'></div>\n";
 	echo "</div>\n";

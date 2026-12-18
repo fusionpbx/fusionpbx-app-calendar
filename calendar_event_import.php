@@ -229,10 +229,10 @@
 	echo "			<option value='holiday'".($calendar_event_type == 'holiday' ? " selected='selected'" : null).">".escape($text['option-type_holiday'] ?? 'Holiday')."</option>\n";
 	echo "			<option value='out_of_office'".($calendar_event_type == 'out_of_office' ? " selected='selected'" : null).">".escape($text['option-type_out_of_office'] ?? 'Out of Office')."</option>\n";
 	echo "			<option value='focus_time'".($calendar_event_type == 'focus_time' ? " selected='selected'" : null).">".escape($text['option-type_focus_time'] ?? 'Focus Time')."</option>\n";
-			echo "\t\t\t<option value='anniversary'".($calendar_event_type == 'anniversary' ? " selected='selected'" : null).">".escape($text['option-type_anniversary'] ?? 'Anniversary')."</option>\n";
-			echo "\t\t\t<option value='vacation'".($calendar_event_type == 'vacation' ? " selected='selected'" : null).">".escape($text['option-type_vacation'] ?? 'Vacation')."</option>\n";
-			echo "\t\t\t<option value='appointment'".($calendar_event_type == 'appointment' ? " selected='selected'" : null).">".escape($text['option-type_appointment'] ?? 'Appointment')."</option>\n";
-			echo "\t\t\t<option value='maintenance'".($calendar_event_type == 'maintenance' ? " selected='selected'" : null).">".escape($text['option-type_maintenance'] ?? 'Maintenance')."</option>\n";
+	echo "			<option value='anniversary'".($calendar_event_type == 'anniversary' ? " selected='selected'" : null).">".escape($text['option-type_anniversary'] ?? 'Anniversary')."</option>\n";
+	echo "			<option value='vacation'".($calendar_event_type == 'vacation' ? " selected='selected'" : null).">".escape($text['option-type_vacation'] ?? 'Vacation')."</option>\n";
+	echo "			<option value='appointment'".($calendar_event_type == 'appointment' ? " selected='selected'" : null).">".escape($text['option-type_appointment'] ?? 'Appointment')."</option>\n";
+	echo "			<option value='maintenance'".($calendar_event_type == 'maintenance' ? " selected='selected'" : null).">".escape($text['option-type_maintenance'] ?? 'Maintenance')."</option>\n";
 	echo "		</select>\n";
 	echo "	</div>\n";
 	if (permission_exists('calendar_event_domain')) {
@@ -329,6 +329,19 @@
 			echo "	<div class='calendar_import_error'>".escape($import_error)."</div>\n";
 		}
 		echo $form_and_script;
+		//slide toggle (the same behavior as the theme template, the pop over is an iframe without it)
+		echo "	<script>\n";
+		echo "		(function() {\n";
+		echo "			var switches = document.getElementsByClassName('switch');\n";
+		echo "			var toggle = function() {\n";
+		echo "				this.children[0].value = (this.children[0].value == 'false' ? 'true' : 'false');\n";
+		echo "				this.children[0].dispatchEvent(new Event('change'));\n";
+		echo "			};\n";
+		echo "			for (var i = 0; i < switches.length; i++) {\n";
+		echo "				switches[i].addEventListener('click', toggle, false);\n";
+		echo "			}\n";
+		echo "		})();\n";
+		echo "	</script>\n";
 		echo "	<script language='JavaScript' type='text/javascript' src='".PROJECT_PATH."/resources/fontawesome/js/all.min.js.php' defer></script>\n";
 		echo "</body>\n";
 		echo "</html>\n";

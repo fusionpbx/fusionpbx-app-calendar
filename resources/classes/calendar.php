@@ -130,15 +130,12 @@ class calendar {
 		$sql .= "calendar_event_type, ";
 		$sql .= "calendar_event_recurrence_rule ";
 		$sql .= "from v_calendar_events ";
-		//include the events of the current tenant and the global events (domain_uuid is null)
 		$sql .= "where (domain_uuid = :domain_uuid or domain_uuid is null) ";
-		$parameters['domain_uuid'] = $this->domain_uuid;
 		$sql .= "and ( ";
 		$sql .= "(calendar_event_start < :end_date and (calendar_event_end is null or calendar_event_end > :start_date)) ";
 		$sql .= "or (calendar_event_all_day = 'true' and calendar_event_start < :end_date and (calendar_event_end is null or calendar_event_end > :start_date)) ";
 		$sql .= ") ";
-		$parameters['start_date'] = $start_date;
-		$parameters['end_date'] = $end_date;
+		$sql .= "and (calendar_event_status is null or calendar_event_status != 'cancelled') ";
 		if (!empty($search)) {
 			$sql .= "and ( ";
 			$sql .= "lower(calendar_event_title) like :search ";
@@ -148,6 +145,9 @@ class calendar {
 			$parameters['search'] = '%'.$search.'%';
 		}
 		$sql .= "order by calendar_event_start asc ";
+		$parameters['domain_uuid'] = $this->domain_uuid;
+		$parameters['start_date'] = $start_date;
+		$parameters['end_date'] = $end_date;
 		$rows = $this->database->select($sql, $parameters, 'all');
 		return $rows;
 	}

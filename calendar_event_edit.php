@@ -168,17 +168,22 @@
 			//determine the domain uuid for the event (empty string = global)
 			$domain_uuid = $calendar_event_global ? '' : $_SESSION['domain_uuid'];
 
-		//prepare the array
-			$x = 0;
-			$array['calendar_events'][$x]['calendar_event_uuid'] = !empty($id) ? $id : uuid();
-			$array['calendar_events'][$x]['domain_uuid'] = is_uuid($domain_uuid) ? $domain_uuid : null;
-			$array['calendar_events'][$x]['calendar_event_title'] = trim($_POST['calendar_event_title'] ?? '');
-			$array['calendar_events'][$x]['calendar_event_description'] = trim($_POST['calendar_event_description'] ?? '');
-			$array['calendar_events'][$x]['calendar_event_location'] = trim($_POST['calendar_event_location'] ?? '');
-			$array['calendar_events'][$x]['calendar_event_timezone'] = !empty(trim($_POST['calendar_event_timezone'] ?? '')) ? trim($_POST['calendar_event_timezone']) : $time_zone;
+		//prepare the post values
+			$calendar_event_title = trim($_POST['calendar_event_title'] ?? '');
+			$calendar_event_description = trim($_POST['calendar_event_description'] ?? '');
+			$calendar_event_location = trim($_POST['calendar_event_location'] ?? '');
+			//validate the time zone against the list of supported identifiers, fall back to the domain default
+			$calendar_event_timezone = trim($_POST['calendar_event_timezone'] ?? '');
+			if (empty($calendar_event_timezone) || !in_array($calendar_event_timezone, DateTimeZone::listIdentifiers(), true)) {
+				$calendar_event_timezone = $time_zone;
+			}
+			$calendar_event_all_day = (($_POST['calendar_event_all_day'] ?? 'false') == 'true') ? 'true' : 'false';
 			//combine the posted start date and time into a single datetime for storage
 			$start_date = trim($_POST['calendar_event_start_date'] ?? '');
 			$start_time = trim($_POST['calendar_event_start_time'] ?? '');
+			//for all day events the times are optional, default the start time to midnight
+			if ($calendar_event_all_day == 'true' && !empty($start_date) && empty($start_time)) { $start_time = '00:00'; }
+			$calendar_event_start = '';
 			if (!empty($start_date) && !empty($start_time) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $start_date) && preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $start_time)) {
 				$start_timestamp = strtotime($start_date.' '.$start_time);
 				if ($start_timestamp !== false) {
@@ -188,46 +193,45 @@
 			//combine the posted end date and time into a single datetime for storage
 			$end_date = trim($_POST['calendar_event_end_date'] ?? '');
 			$end_time = trim($_POST['calendar_event_end_time'] ?? '');
+			//for all day events the times are optional, default the end time to the end of the day
+			if ($calendar_event_all_day == 'true' && !empty($end_date) && empty($end_time)) { $end_time = '23:59'; }
+			$calendar_event_end = '';
 			if (!empty($end_date) && !empty($end_time) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_date) && preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $end_time)) {
 				$end_timestamp = strtotime($end_date.' '.$end_time);
 				if ($end_timestamp !== false) {
 					$calendar_event_end = date('Y-m-d H:i:s', $end_timestamp);
 				}
 			}
-			$array['calendar_events'][$x]['calendar_event_start'] = $calendar_event_start;
-			$array['calendar_events'][$x]['calendar_event_end'] = $calendar_event_end;
-			$array['calendar_events'][$x]['calendar_event_all_day'] = ($_POST['calendar_event_all_day'] ?? 'false') == 'true' ? 'true' : 'false';
-			$array['calendar_events'][$x]['calendar_event_recurrence_rule'] = trim($_POST['calendar_event_recurrence_rule'] ?? '');
-			$array['calendar_events'][$x]['calendar_event_type'] = in_array($_POST['calendar_event_type'] ?? '', calendar::event_types) ? $_POST['calendar_event_type'] : 'event';
-			$array['calendar_events'][$x]['calendar_event_status'] = in_array($_POST['calendar_event_status'] ?? '', ['confirmed', 'tentative', 'cancelled']) ? $_POST['calendar_event_status'] : 'confirmed';
-			$array['calendar_events'][$x]['calendar_event_transparency'] = in_array($_POST['calendar_event_transparency'] ?? '', ['opaque', 'transparent']) ? $_POST['calendar_event_transparency'] : 'opaque';
-			$array['calendar_events'][$x]['calendar_event_color'] = preg_match('/^#[0-9a-fA-F]{6}$/', $_POST['calendar_event_color'] ?? '') ? $_POST['calendar_event_color'] : '';
-			$array['calendar_events'][$x]['calendar_event_url'] = trim($_POST['calendar_event_url'] ?? '');
-			$array['calendar_events'][$x]['calendar_event_reminder_enabled'] = ($_POST['calendar_event_reminder_enabled'] ?? 'false') == 'true' ? 'true' : 'false';
-			$array['calendar_events'][$x]['calendar_event_reminder_minutes'] = in_array($_POST['calendar_event_reminder_minutes'] ?? '', ['5', '10', '15', '30', '60', '120', '1440']) ? $_POST['calendar_event_reminder_minutes'] : '15';
-			$array['calendar_events'][$x]['calendar_event_reminder_email'] = trim($_POST['calendar_event_reminder_email'] ?? '');
-			$array['calendar_events'][$x]['calendar_event_reminder_sent'] = 'false';
+			$calendar_event_recurrence_rule = trim($_POST['calendar_event_recurrence_rule'] ?? '');
+			$calendar_event_type = in_array($_POST['calendar_event_type'] ?? '', calendar::event_types) ? $_POST['calendar_event_type'] : 'event';
+			$calendar_event_status = in_array($_POST['calendar_event_status'] ?? '', ['confirmed', 'tentative', 'cancelled']) ? $_POST['calendar_event_status'] : 'confirmed';
+			$calendar_event_transparency = in_array($_POST['calendar_event_transparency'] ?? '', ['opaque', 'transparent']) ? $_POST['calendar_event_transparency'] : 'opaque';
+			$calendar_event_color = preg_match('/^#[0-9a-fA-F]{6}$/', $_POST['calendar_event_color'] ?? '') ? $_POST['calendar_event_color'] : '';
+			$calendar_event_url = trim($_POST['calendar_event_url'] ?? '');
+			$calendar_event_reminder_enabled = (($_POST['calendar_event_reminder_enabled'] ?? 'false') == 'true') ? 'true' : 'false';
+			$calendar_event_reminder_minutes = in_array($_POST['calendar_event_reminder_minutes'] ?? '', ['5', '10', '15', '30', '60', '120', '1440']) ? $_POST['calendar_event_reminder_minutes'] : '15';
+			$calendar_event_reminder_email = trim($_POST['calendar_event_reminder_email'] ?? '');
 
-		//validate the required fields
+		//validate the fields
 			$error = false;
-			if (empty($array['calendar_events'][$x]['calendar_event_title'])) {
+			if (empty($calendar_event_title)) {
 				message::add($text['message-required_title'],'negative');
 				$error = true;
 			}
 			//the start and end are not required for all day events
-			if ($array['calendar_events'][$x]['calendar_event_all_day'] != 'true') {
-				if (empty($array['calendar_events'][$x]['calendar_event_start']) || empty($array['calendar_events'][$x]['calendar_event_end'])) {
+			if ($calendar_event_all_day != 'true') {
+				if (empty($calendar_event_start) || empty($calendar_event_end)) {
 					message::add($text['message-required_start_end'],'negative');
 					$error = true;
 				}
 			}
-			if (!$error && !empty($array['calendar_events'][$x]['calendar_event_start']) && !empty($array['calendar_events'][$x]['calendar_event_end']) && strtotime($array['calendar_events'][$x]['calendar_event_end']) < strtotime($array['calendar_events'][$x]['calendar_event_start'])) {
+			if (!$error && !empty($calendar_event_start) && !empty($calendar_event_end) && strtotime($calendar_event_end) < strtotime($calendar_event_start)) {
 				message::add($text['message-invalid_date_range'],'negative');
 				$error = true;
 			}
-			if (!$error && $array['calendar_events'][$x]['calendar_event_reminder_enabled'] == 'true' && !empty($array['calendar_events'][$x]['calendar_event_reminder_email'])) {
+			if (!$error && $calendar_event_reminder_enabled == 'true' && !empty($calendar_event_reminder_email)) {
 				//validate each email address in the comma separated list
-					$reminder_emails = array_filter(array_map('trim', explode(',', $array['calendar_events'][$x]['calendar_event_reminder_email'])));
+					$reminder_emails = array_filter(array_map('trim', explode(',', $calendar_event_reminder_email)));
 					foreach ($reminder_emails as $reminder_email) {
 						if (!valid_email($reminder_email)) {
 							message::add($text['message-invalid_email'],'negative');
@@ -237,8 +241,31 @@
 					}
 			}
 
-		//save the array
+		//build the array and save it when the validation passed
 			if (!$error) {
+				//prepare the array
+				$x = 0;
+				$array['calendar_events'][$x]['calendar_event_uuid'] = !empty($id) ? $id : uuid();
+				$array['calendar_events'][$x]['domain_uuid'] = is_uuid($domain_uuid) ? $domain_uuid : null;
+				$array['calendar_events'][$x]['calendar_event_title'] = $calendar_event_title;
+				$array['calendar_events'][$x]['calendar_event_description'] = $calendar_event_description;
+				$array['calendar_events'][$x]['calendar_event_location'] = $calendar_event_location;
+				$array['calendar_events'][$x]['calendar_event_timezone'] = $calendar_event_timezone;
+				$array['calendar_events'][$x]['calendar_event_start'] = $calendar_event_start;
+				$array['calendar_events'][$x]['calendar_event_end'] = $calendar_event_end;
+				$array['calendar_events'][$x]['calendar_event_all_day'] = $calendar_event_all_day;
+				$array['calendar_events'][$x]['calendar_event_recurrence_rule'] = $calendar_event_recurrence_rule;
+				$array['calendar_events'][$x]['calendar_event_type'] = $calendar_event_type;
+				$array['calendar_events'][$x]['calendar_event_status'] = $calendar_event_status;
+				$array['calendar_events'][$x]['calendar_event_transparency'] = $calendar_event_transparency;
+				$array['calendar_events'][$x]['calendar_event_color'] = $calendar_event_color;
+				$array['calendar_events'][$x]['calendar_event_url'] = $calendar_event_url;
+				$array['calendar_events'][$x]['calendar_event_reminder_enabled'] = $calendar_event_reminder_enabled;
+				$array['calendar_events'][$x]['calendar_event_reminder_minutes'] = $calendar_event_reminder_minutes;
+				$array['calendar_events'][$x]['calendar_event_reminder_email'] = $calendar_event_reminder_email;
+				$array['calendar_events'][$x]['calendar_event_reminder_sent'] = 'false';
+
+				//save the array
 				$database->app_name = 'calendar';
 				$database->app_uuid = '7002fade-467b-a5a6-0324-08dd14d143b7';
 				$result = $database->save($array);
@@ -388,7 +415,24 @@
 	echo "	".$text['label-calendar_event_timezone']."\n";
 	echo "</td>\n";
 	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-	echo "	<input class='formfld' type='text' name='calendar_event_timezone' id='calendar_event_timezone' value=\"".escape($calendar_event_timezone)."\" maxlength='64'>\n";
+	echo "	<select class='formfld' name='calendar_event_timezone' id='calendar_event_timezone'>\n";
+	$time_zone_identifiers = DateTimeZone::listIdentifiers();
+	$time_zone_previous_category = '';
+	foreach ($time_zone_identifiers as $time_zone_identifier) {
+		$time_zone_category = explode("/", $time_zone_identifier)[0];
+		if ($time_zone_category != $time_zone_previous_category) {
+			if (!empty($time_zone_previous_category)) {
+				echo "		</optgroup>\n";
+			}
+			echo "		<optgroup label='".escape($time_zone_category)."'>\n";
+			$time_zone_previous_category = $time_zone_category;
+		}
+		echo "		<option value='".escape($time_zone_identifier)."'".($calendar_event_timezone == $time_zone_identifier ? " selected='selected'" : null).">".escape($time_zone_identifier)."</option>\n";
+	}
+	if (!empty($time_zone_previous_category)) {
+		echo "		</optgroup>\n";
+	}
+	echo "	</select>\n";
 	echo "	<br />\n";
 	echo "	".$text['description-calendar_event_timezone']."\n";
 	echo "</td>\n";
@@ -399,8 +443,8 @@
 	echo "	".$text['label-calendar_event_start']."\n";
 	echo "</td>\n";
 	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-	echo "\t<input class='formfld' type='date' name='calendar_event_start_date' id='calendar_event_start_date' value=\"".escape($calendar_event_start_date)."\" style='min-width: 150px; width: 150px;' required>\n";
-	echo "\t<input class='formfld' type='time' name='calendar_event_start_time' id='calendar_event_start_time' value=\"".escape($calendar_event_start_time)."\" style='min-width: 130px; width: 130px; margin-left: 5px;' required>\n";
+	echo "	<input class='formfld' type='date' name='calendar_event_start_date' id='calendar_event_start_date' value=\"".escape($calendar_event_start_date)."\" style='min-width: 150px; width: 150px;' required>\n";
+	echo "	<input class='formfld' type='time' name='calendar_event_start_time' id='calendar_event_start_time' value=\"".escape($calendar_event_start_time)."\" style='min-width: 130px; width: 130px; margin-left: 5px;' required>\n";
 	echo "	<br />\n";
 	echo "	".$text['description-calendar_event_start']."\n";
 	echo "</td>\n";
@@ -411,8 +455,8 @@
 	echo "	".$text['label-calendar_event_end']."\n";
 	echo "</td>\n";
 	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-	echo "\t<input class='formfld' type='date' name='calendar_event_end_date' id='calendar_event_end_date' value=\"".escape($calendar_event_end_date)."\" style='min-width: 150px; width: 150px;' required>\n";
-	echo "\t<input class='formfld' type='time' name='calendar_event_end_time' id='calendar_event_end_time' value=\"".escape($calendar_event_end_time)."\" style='min-width: 130px; width: 130px; margin-left: 5px;' required>\n";
+	echo "	<input class='formfld' type='date' name='calendar_event_end_date' id='calendar_event_end_date' value=\"".escape($calendar_event_end_date)."\" style='min-width: 150px; width: 150px;' required>\n";
+	echo "	<input class='formfld' type='time' name='calendar_event_end_time' id='calendar_event_end_time' value=\"".escape($calendar_event_end_time)."\" style='min-width: 130px; width: 130px; margin-left: 5px;' required>\n";
 	echo "	<br />\n";
 	echo "	".$text['description-calendar_event_end']."\n";
 	echo "</td>\n";
@@ -459,10 +503,10 @@
 	echo "		<option value='holiday' ".($calendar_event_type == 'holiday' ? 'selected' : null).">".$text['option-type_holiday']."</option>\n";
 	echo "		<option value='out_of_office' ".($calendar_event_type == 'out_of_office' ? 'selected' : null).">".$text['option-type_out_of_office']."</option>\n";
 	echo "		<option value='focus_time' ".($calendar_event_type == 'focus_time' ? 'selected' : null).">".$text['option-type_focus_time']."</option>\n";
-		echo "\t\t<option value='anniversary' ".($calendar_event_type == 'anniversary' ? 'selected' : null).">".$text['option-type_anniversary']."</option>\n";
-		echo "\t\t<option value='vacation' ".($calendar_event_type == 'vacation' ? 'selected' : null).">".$text['option-type_vacation']."</option>\n";
-		echo "\t\t<option value='appointment' ".($calendar_event_type == 'appointment' ? 'selected' : null).">".$text['option-type_appointment']."</option>\n";
-		echo "\t\t<option value='maintenance' ".($calendar_event_type == 'maintenance' ? 'selected' : null).">".$text['option-type_maintenance']."</option>\n";
+	echo "		<option value='anniversary' ".($calendar_event_type == 'anniversary' ? 'selected' : null).">".$text['option-type_anniversary']."</option>\n";
+	echo "		<option value='vacation' ".($calendar_event_type == 'vacation' ? 'selected' : null).">".$text['option-type_vacation']."</option>\n";
+	echo "		<option value='appointment' ".($calendar_event_type == 'appointment' ? 'selected' : null).">".$text['option-type_appointment']."</option>\n";
+	echo "		<option value='maintenance' ".($calendar_event_type == 'maintenance' ? 'selected' : null).">".$text['option-type_maintenance']."</option>\n";
 	echo "	</select>\n";
 	echo "	<br />\n";
 	echo "	".$text['description-calendar_event_type']."\n";
@@ -521,41 +565,41 @@
 	echo "</tr>\n";
 
 	//reminder fields
-		echo "<tr>\n";
-		echo "<td width='30%' class='vncell' valign='top' align='left' nowrap='nowrap'>\n";
-		echo "	".$text['label-calendar_event_reminder_enabled']."\n";
-		echo "</td>\n";
-		echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-		echo "	<input type='checkbox' name='calendar_event_reminder_enabled' id='calendar_event_reminder_enabled' value='true' ".($calendar_event_reminder_enabled == 'true' ? 'checked' : null)." onchange=\"document.querySelectorAll('.reminder_options').forEach(option => {option.style.display = this.checked ? '' : 'none';});\">\n";
-		echo "	<br />\n";
-		echo "	".$text['description-calendar_event_reminder_enabled']."\n";
-		echo "</td>\n";
-		echo "</tr>\n";
+	echo "<tr>\n";
+	echo "<td width='30%' class='vncell' valign='top' align='left' nowrap='nowrap'>\n";
+	echo "	".$text['label-calendar_event_reminder_enabled']."\n";
+	echo "</td>\n";
+	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
+	echo "	<input type='checkbox' name='calendar_event_reminder_enabled' id='calendar_event_reminder_enabled' value='true' ".($calendar_event_reminder_enabled == 'true' ? 'checked' : null)." onchange=\"document.querySelectorAll('.reminder_options').forEach(option => {option.style.display = this.checked ? '' : 'none';});\">\n";
+	echo "	<br />\n";
+	echo "	".$text['description-calendar_event_reminder_enabled']."\n";
+	echo "</td>\n";
+	echo "</tr>\n";
 
-		echo "<tr class='reminder_options' style='".($calendar_event_reminder_enabled == 'true' ? '' : 'display: none;')."'>\n";
-		echo "<td width='30%' class='vncell' valign='top' align='left' nowrap='nowrap'>\n";
-		echo "	".$text['label-calendar_event_reminder_minutes']."\n";
-		echo "</td>\n";
-		echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-		echo "	<select class='formfld' name='calendar_event_reminder_minutes' id='calendar_event_reminder_minutes'>\n";
-		$reminder_options = ['5' => '5 minutes', '10' => '10 minutes', '15' => '15 minutes', '30' => '30 minutes', '60' => '1 hour', '120' => '2 hours', '1440' => '1 day'];
-		foreach ($reminder_options as $value => $label) {
-			echo "		<option value='".$value."' ".($calendar_event_reminder_minutes == $value ? 'selected' : null).">".$label."</option>\n";
-		}
-		echo "	</select>\n";
-		echo "</td>\n";
-		echo "</tr>\n";
+	echo "<tr class='reminder_options' style='".($calendar_event_reminder_enabled == 'true' ? '' : 'display: none;')."'>\n";
+	echo "<td width='30%' class='vncell' valign='top' align='left' nowrap='nowrap'>\n";
+	echo "	".$text['label-calendar_event_reminder_minutes']."\n";
+	echo "</td>\n";
+	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
+	echo "	<select class='formfld' name='calendar_event_reminder_minutes' id='calendar_event_reminder_minutes'>\n";
+	$reminder_options = ['5' => '5 minutes', '10' => '10 minutes', '15' => '15 minutes', '30' => '30 minutes', '60' => '1 hour', '120' => '2 hours', '1440' => '1 day'];
+	foreach ($reminder_options as $value => $label) {
+		echo "		<option value='".$value."' ".($calendar_event_reminder_minutes == $value ? 'selected' : null).">".$label."</option>\n";
+	}
+	echo "	</select>\n";
+	echo "</td>\n";
+	echo "</tr>\n";
 
-		echo "<tr class='reminder_options' style='".($calendar_event_reminder_enabled == 'true' ? '' : 'display: none;')."'>\n";
-		echo "<td width='30%' class='vncell' valign='top' align='left' nowrap='nowrap'>\n";
-		echo "	".$text['label-calendar_event_reminder_email']."\n";
-		echo "</td>\n";
-		echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-		echo "	<input class='formfld' type='text' name='calendar_event_reminder_email' id='calendar_event_reminder_email' value=\"".escape($calendar_event_reminder_email)."\" maxlength='500' placeholder='user@example.com, user2@example.com'>\n";
-		echo "	<br />\n";
-		echo "	".$text['description-calendar_event_reminder_email']."\n";
-		echo "</td>\n";
-		echo "</tr>\n";
+	echo "<tr class='reminder_options' style='".($calendar_event_reminder_enabled == 'true' ? '' : 'display: none;')."'>\n";
+	echo "<td width='30%' class='vncell' valign='top' align='left' nowrap='nowrap'>\n";
+	echo "	".$text['label-calendar_event_reminder_email']."\n";
+	echo "</td>\n";
+	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
+	echo "	<input class='formfld' type='text' name='calendar_event_reminder_email' id='calendar_event_reminder_email' value=\"".escape($calendar_event_reminder_email)."\" maxlength='500' placeholder='user@example.com, user2@example.com'>\n";
+	echo "	<br />\n";
+	echo "	".$text['description-calendar_event_reminder_email']."\n";
+	echo "</td>\n";
+	echo "</tr>\n";
 
 	if (permission_exists('calendar_event_domain')) {
 		echo "<tr>\n";
