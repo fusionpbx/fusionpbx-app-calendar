@@ -488,13 +488,13 @@
 		echo "	".$text['label-calendar_event_reminder_enabled']."\n";
 		echo "</td>\n";
 		echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-		echo "	<input type='checkbox' name='calendar_event_reminder_enabled' id='calendar_event_reminder_enabled' value='true' ".($calendar_event_reminder_enabled == 'true' ? 'checked' : null)." onchange=\"document.getElementById('reminder_options').style.display = this.checked ? '' : 'none';\">\n";
+		echo "	<input type='checkbox' name='calendar_event_reminder_enabled' id='calendar_event_reminder_enabled' value='true' ".($calendar_event_reminder_enabled == 'true' ? 'checked' : null)." onchange=\"document.querySelectorAll('.reminder_options').forEach(option => {option.style.display = this.checked ? '' : 'none';});\">\n";
 		echo "	<br />\n";
 		echo "	".$text['description-calendar_event_reminder_enabled']."\n";
 		echo "</td>\n";
 		echo "</tr>\n";
 
-		echo "<tr id='reminder_options' style='".($calendar_event_reminder_enabled == 'true' ? '' : 'display: none;')."'>\n";
+		echo "<tr class='reminder_options' style='".($calendar_event_reminder_enabled == 'true' ? '' : 'display: none;')."'>\n";
 		echo "<td width='30%' class='vncell' valign='top' align='left' nowrap='nowrap'>\n";
 		echo "	".$text['label-calendar_event_reminder_minutes']."\n";
 		echo "</td>\n";
@@ -508,7 +508,7 @@
 		echo "</td>\n";
 		echo "</tr>\n";
 
-		echo "<tr id='reminder_email_row' style='".($calendar_event_reminder_enabled == 'true' ? '' : 'display: none;')."'>\n";
+		echo "<tr class='reminder_options' style='".($calendar_event_reminder_enabled == 'true' ? '' : 'display: none;')."'>\n";
 		echo "<td width='30%' class='vncell' valign='top' align='left' nowrap='nowrap'>\n";
 		echo "	".$text['label-calendar_event_reminder_email']."\n";
 		echo "</td>\n";
