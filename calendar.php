@@ -328,7 +328,7 @@
 	echo "<script>\n";
 	echo "document.addEventListener('DOMContentLoaded', function(event) {\n";
 	echo "	if (document.querySelector('.calendar_day_slot_now')) {\n";
-	echo "		document.querySelector('.calendar_day_slot_now').scrollIntoView();\n";
+	echo "		document.querySelector('.calendar_day_slot_now').scrollIntoView({behavior: 'smooth', block: 'center'});\n";
 	echo "	}\n";
 	echo "});\n";
 	echo "</script>\n";
