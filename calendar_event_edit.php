@@ -78,6 +78,10 @@
 	$calendar_event_timezone = !empty($time_zone) ? $time_zone : date_default_timezone_get();
 	$calendar_event_start = '';
 	$calendar_event_end = '';
+	$calendar_event_start_date = '';
+	$calendar_event_start_time = '';
+	$calendar_event_end_date = '';
+	$calendar_event_end_time = '';
 	$calendar_event_all_day = 'false';
 	$calendar_event_recurrence_rule = '';
 	$calendar_event_type = 'event';
@@ -172,8 +176,26 @@
 			$array['calendar_events'][$x]['calendar_event_description'] = trim($_POST['calendar_event_description'] ?? '');
 			$array['calendar_events'][$x]['calendar_event_location'] = trim($_POST['calendar_event_location'] ?? '');
 			$array['calendar_events'][$x]['calendar_event_timezone'] = !empty(trim($_POST['calendar_event_timezone'] ?? '')) ? trim($_POST['calendar_event_timezone']) : $time_zone;
-			$array['calendar_events'][$x]['calendar_event_start'] = trim($_POST['calendar_event_start'] ?? '');
-			$array['calendar_events'][$x]['calendar_event_end'] = trim($_POST['calendar_event_end'] ?? '');
+			//combine the posted start date and time into a single datetime for storage
+			$start_date = trim($_POST['calendar_event_start_date'] ?? '');
+			$start_time = trim($_POST['calendar_event_start_time'] ?? '');
+			if (!empty($start_date) && !empty($start_time) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $start_date) && preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $start_time)) {
+				$start_timestamp = strtotime($start_date.' '.$start_time);
+				if ($start_timestamp !== false) {
+					$calendar_event_start = date('Y-m-d H:i:s', $start_timestamp);
+				}
+			}
+			//combine the posted end date and time into a single datetime for storage
+			$end_date = trim($_POST['calendar_event_end_date'] ?? '');
+			$end_time = trim($_POST['calendar_event_end_time'] ?? '');
+			if (!empty($end_date) && !empty($end_time) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_date) && preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $end_time)) {
+				$end_timestamp = strtotime($end_date.' '.$end_time);
+				if ($end_timestamp !== false) {
+					$calendar_event_end = date('Y-m-d H:i:s', $end_timestamp);
+				}
+			}
+			$array['calendar_events'][$x]['calendar_event_start'] = $calendar_event_start;
+			$array['calendar_events'][$x]['calendar_event_end'] = $calendar_event_end;
 			$array['calendar_events'][$x]['calendar_event_all_day'] = ($_POST['calendar_event_all_day'] ?? 'false') == 'true' ? 'true' : 'false';
 			$array['calendar_events'][$x]['calendar_event_recurrence_rule'] = trim($_POST['calendar_event_recurrence_rule'] ?? '');
 			$array['calendar_events'][$x]['calendar_event_type'] = in_array($_POST['calendar_event_type'] ?? '', calendar::event_types) ? $_POST['calendar_event_type'] : 'event';
@@ -237,20 +259,31 @@
 			}
 	}
 
-//format the dates for the datetime-local inputs
-	$calendar_event_start_local = '';
-	$calendar_event_end_local = '';
+//split the start and end datetimes into date and time values for the form fields
+	$calendar_event_start_date = '';
+	$calendar_event_start_time = '';
+	$calendar_event_end_date = '';
+	$calendar_event_end_time = '';
 	if (!empty($calendar_event_start)) {
-		$calendar_event_start_local = date('Y-m-d\TH:i', strtotime($calendar_event_start));
+		$calendar_event_start_timestamp = strtotime($calendar_event_start);
+		if ($calendar_event_start_timestamp !== false) {
+			$calendar_event_start_date = date('Y-m-d', $calendar_event_start_timestamp);
+			$calendar_event_start_time = date('H:i', $calendar_event_start_timestamp);
+		}
 	}
 	if (!empty($calendar_event_end)) {
-		$calendar_event_end_local = date('Y-m-d\TH:i', strtotime($calendar_event_end));
+		$calendar_event_end_timestamp = strtotime($calendar_event_end);
+		if ($calendar_event_end_timestamp !== false) {
+			$calendar_event_end_date = date('Y-m-d', $calendar_event_end_timestamp);
+			$calendar_event_end_time = date('H:i', $calendar_event_end_timestamp);
+		}
 	}
 
 //pre-populate from the URL date when adding a new event
 	if (empty($id) && !empty($date) && empty($_POST)) {
 		if (!empty($time)) {
-			$calendar_event_start_local = $date.'T'.$time;
+			$calendar_event_start_date = $date;
+			$calendar_event_start_time = $time;
 			if (!empty($end)) {
 				$end_timestamp = strtotime($date.' '.$end.':00');
 				//the end time can be 24:00 (end of day)
@@ -265,11 +298,14 @@
 			else {
 				$end_timestamp = strtotime($date.' '.$time.':00 +1 hour');
 			}
-			$calendar_event_end_local = date('Y-m-d', $end_timestamp).'T'.date('H:i', $end_timestamp);
+			$calendar_event_end_date = date('Y-m-d', $end_timestamp);
+			$calendar_event_end_time = date('H:i', $end_timestamp);
 		}
 		else {
-			$calendar_event_start_local = $date.'T09:00';
-			$calendar_event_end_local = $date.'T10:00';
+			$calendar_event_start_date = $date;
+			$calendar_event_start_time = '09:00';
+			$calendar_event_end_date = $date;
+			$calendar_event_end_time = '10:00';
 		}
 	}
 
@@ -363,7 +399,8 @@
 	echo "	".$text['label-calendar_event_start']."\n";
 	echo "</td>\n";
 	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-	echo "	<input class='formfld' type='datetime-local' name='calendar_event_start' id='calendar_event_start' value=\"".escape($calendar_event_start_local)."\" required>\n";
+	echo "\t<input class='formfld' type='date' name='calendar_event_start_date' id='calendar_event_start_date' value=\"".escape($calendar_event_start_date)."\" style='min-width: 150px; width: 150px;' required>\n";
+	echo "\t<input class='formfld' type='time' name='calendar_event_start_time' id='calendar_event_start_time' value=\"".escape($calendar_event_start_time)."\" style='min-width: 130px; width: 130px; margin-left: 5px;' required>\n";
 	echo "	<br />\n";
 	echo "	".$text['description-calendar_event_start']."\n";
 	echo "</td>\n";
@@ -374,7 +411,8 @@
 	echo "	".$text['label-calendar_event_end']."\n";
 	echo "</td>\n";
 	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-	echo "	<input class='formfld' type='datetime-local' name='calendar_event_end' id='calendar_event_end' value=\"".escape($calendar_event_end_local)."\" required>\n";
+	echo "\t<input class='formfld' type='date' name='calendar_event_end_date' id='calendar_event_end_date' value=\"".escape($calendar_event_end_date)."\" style='min-width: 150px; width: 150px;' required>\n";
+	echo "\t<input class='formfld' type='time' name='calendar_event_end_time' id='calendar_event_end_time' value=\"".escape($calendar_event_end_time)."\" style='min-width: 130px; width: 130px; margin-left: 5px;' required>\n";
 	echo "	<br />\n";
 	echo "	".$text['description-calendar_event_end']."\n";
 	echo "</td>\n";
