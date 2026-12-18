@@ -662,19 +662,41 @@ class calendar {
 	 * @return array ['subject' => string, 'body' => string]
 	 */
 	public function build_reminder_email($event, $domain_name = '') {
-		//defaults
+		//defaults (the built-in fallback body is used when no template is installed)
 			$subject = 'Reminder: ${event_title}';
-			$body = '';
+			$body = 'You are receiving this reminder because a calendar event is starting soon.'."\n\n";
+			$body .= 'Event: ${event_title}'."\n";
+			$body .= 'Start: ${event_start}'."\n";
+			$body .= 'Reminder: ${reminder_minutes} minute(s) before the event'."\n";
 
 		//try to load the template from the database
+			//use the domain language setting like the other apps do, with an en-us fallback
+			$settings_obj = new settings(['database' => $this->database, 'domain_uuid' => $this->domain_uuid]);
+			$language_code = $settings_obj->get('domain', 'language', 'en-us');
 			$sql = "select template_subject, template_body from v_email_templates ";
 			$sql .= "where (domain_uuid = :domain_uuid or domain_uuid is null) ";
+			$sql .= "and template_language = :template_language ";
 			$sql .= "and template_category = 'calendar' ";
 			$sql .= "and template_subcategory = 'reminder' ";
 			$sql .= "and template_type = 'html' ";
 			$sql .= "and template_enabled = true ";
+			$sql .= "limit 1 ";
 			$parameters['domain_uuid'] = $this->domain_uuid;
+			$parameters['template_language'] = $language_code;
 			$row = $this->database->select($sql, $parameters, 'row');
+			//fall back to en-us when the domain language has no template installed
+			if (empty($row) || !is_array($row)) {
+				unset($parameters['template_language']);
+				$sql = "select template_subject, template_body from v_email_templates ";
+				$sql .= "where (domain_uuid = :domain_uuid or domain_uuid is null) ";
+				$sql .= "and template_language = 'en-us' ";
+				$sql .= "and template_category = 'calendar' ";
+				$sql .= "and template_subcategory = 'reminder' ";
+				$sql .= "and template_type = 'html' ";
+				$sql .= "and template_enabled = true ";
+				$sql .= "limit 1 ";
+				$row = $this->database->select($sql, $parameters, 'row');
+			}
 			if (!empty($row) && is_array($row)) {
 				$subject = $row['template_subject'];
 				$body = $row['template_body'];
