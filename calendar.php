@@ -324,6 +324,15 @@
 			break;
 	}
 
+// Scroll the current time into view
+	echo "<script>\n";
+	echo "document.addEventListener('DOMContentLoaded', function(event) {\n";
+	echo "	if (document.querySelector('.calendar_day_slot_now')) {\n";
+	echo "		document.querySelector('.calendar_day_slot_now').scrollIntoView();\n";
+	echo "	}\n";
+	echo "});\n";
+	echo "</script>\n";
+
 //show the import pop over (same behavior as the qr code pop over on the contacts pages)
 	if (permission_exists('calendar_event_add')) {
 		//build the url of the embedded import page (the iframe source is set when the pop over is opened so the token is always fresh)
