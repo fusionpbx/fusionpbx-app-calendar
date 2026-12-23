@@ -393,7 +393,7 @@
 	echo "	".$text['label-calendar_event_description']."\n";
 	echo "</td>\n";
 	echo "<td width='70%' class='vtable' style='position: relative;' align='left'>\n";
-	echo "	<textarea class='formfld' name='calendar_event_description' id='calendar_event_description' rows='3' style='width: 225px; max-width: 100%; box-sizing: border-box;'>".escape($calendar_event_description)."</textarea>\n";
+	echo "	<textarea class='formfld' name='calendar_event_description' id='calendar_event_description' rows='6' style='width: 225px; max-width: 100%; box-sizing: border-box; height: 56px;'>".escape($calendar_event_description)."</textarea>\n";
 	echo "	<br />\n";
 	echo "	".$text['description-calendar_event_description']."\n";
 	echo "</td>\n";
